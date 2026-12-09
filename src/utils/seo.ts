@@ -238,6 +238,7 @@ export function applySeoMetadata(meta: SeoMetadata, gscVerificationToken?: strin
   if (typeof document === 'undefined') return;
 
   document.title = meta.title;
+  upsertMeta('name', 'robots', 'index, follow');
   upsertMeta('name', 'description', meta.description);
   upsertMeta('property', 'og:title', meta.title);
   upsertMeta('property', 'og:description', meta.description);

@@ -456,11 +456,11 @@ app.post(
 // Dynamic SEO routes
 app.get('/robots.txt', (req: Request, res: Response) => {
   const baseUrl = resolvePublicBaseUrl(req);
-  res.type('text/plain').send(
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.send(
     [
       'User-agent: *',
       'Allow: /',
-      'Disallow: /api/',
       '',
       `Sitemap: ${baseUrl}/sitemap.xml`,
     ].join('\n'),
@@ -499,7 +499,8 @@ app.get('/sitemap.xml', (req: Request, res: Response) => {
     '</urlset>',
   ].join('\n');
 
-  res.type('application/xml').send(xml);
+  res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+  res.send(xml);
 });
 
 // JSON 404 for unknown API paths
