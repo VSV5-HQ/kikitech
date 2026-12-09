@@ -115,7 +115,7 @@ export interface SeoMetadata {
 }
 
 export function getSeoMetadataForRoute(route: AppRoute, origin: string): SeoMetadata {
-  const baseOrigin = origin.replace(/\/+$/, '') || 'https://kikitech.example.com';
+  const baseOrigin = origin.replace(/\/+$/, '') || 'https://kikitech.pages.dev';
 
   if (route.kind === 'tool') {
     const tool = findToolById(route.toolId) || DOCUMENT_TOOLS[0];
@@ -199,7 +199,7 @@ export function getSeoMetadataForRoute(route: AppRoute, origin: string): SeoMeta
   }
 
   return {
-    title: 'KiKi Tech — Online PDF Tools, Document Editor & KiKi AI',
+    title: 'KiKi Tech – Free Online PDF, Word, Excel & PowerPoint Tools',
     description:
       'Edit PDFs, merge, split, compress, OCR scanned files, and edit Word, Excel, and PowerPoint documents in your browser with KiKi AI.',
     canonicalUrl: `${baseOrigin}/`,
@@ -246,7 +246,11 @@ export function applySeoMetadata(meta: SeoMetadata, gscVerificationToken?: strin
   upsertMeta('name', 'twitter:title', meta.title);
   upsertMeta('name', 'twitter:description', meta.description);
 
-  if (gscVerificationToken && gscVerificationToken.trim()) {
+  if (
+    gscVerificationToken &&
+    gscVerificationToken.trim() &&
+    !document.head.querySelector('meta[name="google-site-verification"]')
+  ) {
     upsertMeta('name', 'google-site-verification', gscVerificationToken.trim());
   }
 

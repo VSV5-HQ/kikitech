@@ -134,7 +134,7 @@ export default function App() {
       : route;
     const siteOrigin =
       (import.meta.env.VITE_SITE_URL || '').trim() ||
-      (typeof window !== 'undefined' ? window.location.origin : 'https://kikitech.example.com');
+      (typeof window !== 'undefined' ? window.location.origin : 'https://kikitech.pages.dev');
     const meta = getSeoMetadataForRoute(effectiveRoute, siteOrigin);
     applySeoMetadata(meta, import.meta.env.VITE_GSC_VERIFICATION);
     trackPageView(routeToPath(effectiveRoute), meta.title);
