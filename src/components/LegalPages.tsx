@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ArrowLeft, CheckCircle2, Mail, Send, ShieldCheck } from 'lucide-react';
 import { LEGAL_PAGE_META, LegalPageId } from '../utils/seo';
 import { KikiMascot } from './KikiMascot';
+import { ApiResponseError, safeFetchJson } from '../utils/safeFetch';
 
 interface LegalPagesProps {
   page: LegalPageId;
@@ -38,19 +39,68 @@ export const LegalPages: React.FC<LegalPagesProps> = ({
     setContactSuccess('');
     setSending(true);
     try {
-      const res = await fetch('/api/contact', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, subject, message }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not submit inquiry.');
+      const data = await safeFetchJson<{ ok?: boolean; ticketId?: string; message?: string }>(
+        '/api/contact',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, email, subject, message }),
+        },
+      );
       setContactSuccess(data.message || 'Inquiry submitted!');
       setName('');
       setEmail('');
       setSubject('');
       setMessage('');
     } catch (err) {
+      const clientWebhookUrl = (import.meta.env.VITE_CONTACT_WEBHOOK_URL || '').trim();
+      const canFallbackToAppsScript =
+        Boolean(clientWebhookUrl) &&
+        err instanceof ApiResponseError &&
+        (err.status === 404 || err.status === 405 || err.message.includes('HTML'));
+
+      if (canFallbackToAppsScript) {
+        try {
+          const webhookRes = await fetch(clientWebhookUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            redirect: 'follow',
+            body: JSON.stringify({ name, email, subject, message }),
+          });
+          const rawText = (await webhookRes.text().catch(() => '')).trim();
+          if (!webhookRes.ok) {
+            throw new Error(`Contact webhook failed (HTTP ${webhookRes.status}).`);
+          }
+          if (rawText.startsWith('{')) {
+            try {
+              const parsed = JSON.parse(rawText) as { ok?: boolean; status?: string; error?: string; message?: string };
+              if (parsed.ok === false || parsed.status === 'error') {
+                throw new Error(parsed.error || parsed.message || 'Contact webhook rejected the submission.');
+              }
+            } catch (parseErr) {
+              if (parseErr instanceof SyntaxError) {
+                console.warn('[CONTACT_WEBHOOK_NON_JSON]', rawText.slice(0, 120));
+              } else {
+                throw parseErr;
+              }
+            }
+          }
+          setContactSuccess(`Thank you, ${name}! Your inquiry has been sent.`);
+          setName('');
+          setEmail('');
+          setSubject('');
+          setMessage('');
+          return;
+        } catch (webhookErr) {
+          console.error('[CONTACT_WEBHOOK_FAILED]', webhookErr);
+          setContactError(
+            webhookErr instanceof Error ? webhookErr.message : 'Unable to send message via contact webhook.',
+          );
+          return;
+        }
+      }
+
+      console.error('[CONTACT_SUBMIT_FAILED]', err);
       setContactError(err instanceof Error ? err.message : 'Unable to send message.');
     } finally {
       setSending(false);

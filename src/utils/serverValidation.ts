@@ -366,3 +366,70 @@ export function createRateLimiter(options: { windowMs: number; maxRequests: numb
     },
   };
 }
+
+export interface ParsedAiChatResponse {
+  reply: string;
+  recommendedToolId: string;
+  recommendedToolName: string;
+  stepByStep: string[];
+  suggestedFollowUps: string[];
+}
+
+export function parseGeminiJsonResponse(rawText: string | undefined): ParsedAiChatResponse {
+  const cleaned = (rawText ?? '').trim();
+  if (!cleaned) {
+    return {
+      reply: 'I am here to help with your document!',
+      recommendedToolId: '',
+      recommendedToolName: '',
+      stepByStep: [],
+      suggestedFollowUps: [],
+    };
+  }
+
+  // Strip optional markdown code fence if returned by the model
+  const unfenced = cleaned
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
+  try {
+    const parsed = JSON.parse(unfenced) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {
+        reply: cleaned,
+        recommendedToolId: '',
+        recommendedToolName: '',
+        stepByStep: [],
+        suggestedFollowUps: [],
+      };
+    }
+
+    const rawToolId = typeof parsed.recommendedToolId === 'string' ? parsed.recommendedToolId.trim() : '';
+    const safeToolId = (VALID_TOOL_IDS as readonly string[]).includes(rawToolId) ? rawToolId : '';
+
+    return {
+      reply:
+        typeof parsed.reply === 'string' && parsed.reply.trim()
+          ? parsed.reply.trim()
+          : 'I am here to help with your document!',
+      recommendedToolId: safeToolId,
+      recommendedToolName: safeToolId ? String(parsed.recommendedToolName || '') : '',
+      stepByStep: Array.isArray(parsed.stepByStep)
+        ? parsed.stepByStep.map((s) => String(s)).filter(Boolean).slice(0, 5)
+        : [],
+      suggestedFollowUps: Array.isArray(parsed.suggestedFollowUps)
+        ? parsed.suggestedFollowUps.map((s) => String(s)).filter(Boolean).slice(0, 3)
+        : [],
+    };
+  } catch {
+    // Graceful fallback when model outputs plain text instead of valid JSON
+    return {
+      reply: unfenced || 'I am here to help with your document!',
+      recommendedToolId: '',
+      recommendedToolName: '',
+      stepByStep: [],
+      suggestedFollowUps: [],
+    };
+  }
+}

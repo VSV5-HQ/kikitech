@@ -55,6 +55,7 @@ import {
   formatBytes,
   triggerBlobDownload,
 } from '../services/officeProcessor';
+import { safeFetchJson } from '../utils/safeFetch';
 
 interface ToolRunnerModalProps {
   tool: DocumentTool | null;
@@ -297,13 +298,16 @@ export const ToolRunnerModal: React.FC<ToolRunnerModalProps> = ({
     try {
       const form = new FormData();
       form.append('file', files[0]);
-      const res = await fetch('/api/files/inspect', { method: 'POST', body: form });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Server inspection failed.');
+      const data = await safeFetchJson<{
+        fileName: string;
+        sizeBytes: number;
+        sha256: string;
+      }>('/api/files/inspect', { method: 'POST', body: form });
       setCloudVerifiedInfo(
         `Cloud verified: ${data.fileName} (${formatBytes(data.sizeBytes)}) · SHA-256 ${String(data.sha256).slice(0, 14)}...`,
       );
     } catch (err) {
+      console.error('[FILE_INSPECT_FAILED]', err);
       setErrorMsg(err instanceof Error ? err.message : 'Cloud verification error.');
     }
   };

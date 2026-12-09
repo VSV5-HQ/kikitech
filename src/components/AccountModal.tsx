@@ -34,6 +34,7 @@ interface AccountModalProps {
   onDeleteDocument: (docId: string) => Promise<void>;
   onUpdateSettings: (patch: Partial<Pick<UserProfileRecord, 'displayName' | 'preferredWorkspace' | 'aiTone'>>) => Promise<void>;
   onCreateNewDoc: (type: 'word' | 'excel' | 'powerpoint') => void;
+  externalAuthError?: string;
 }
 
 export const AccountModal: React.FC<AccountModalProps> = ({
@@ -50,6 +51,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   onDeleteDocument,
   onUpdateSettings,
   onCreateNewDoc,
+  externalAuthError = '',
 }) => {
   const [tab, setTab] = useState<'recent' | 'favorites' | 'history' | 'settings'>('recent');
   const [displayName, setDisplayName] = useState(profile?.displayName || user?.displayName || '');
@@ -121,9 +123,9 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             <p className="text-sm text-[#DCC9FF] max-w-md mb-6">
               Sign in or sign up in one click using Google to sync your Word, Excel, and PowerPoint documents, pin favorites, and track your PDF processing history.
             </p>
-            {authError && (
+            {(authError || externalAuthError) && (
               <div className="mb-4 px-4 py-2 rounded-xl bg-red-500/20 border border-red-300/40 text-xs text-red-100">
-                {authError}
+                {authError || externalAuthError}
               </div>
             )}
             <div className="flex flex-wrap items-center justify-center gap-3">
@@ -176,7 +178,14 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() => onDeleteDocument(doc.id)}
+                        onClick={async () => {
+                          setAuthError('');
+                          try {
+                            await onDeleteDocument(doc.id);
+                          } catch (err) {
+                            setAuthError(err instanceof Error ? err.message : 'Unable to delete local document.');
+                          }
+                        }}
                         aria-label={`Delete ${doc.title}`}
                         className="p-2 rounded-full hover:bg-rose-500/30 text-[#DCC9FF] hover:text-rose-200 cursor-pointer"
                       >
@@ -237,7 +246,14 @@ export const AccountModal: React.FC<AccountModalProps> = ({
 
               <button
                 type="button"
-                onClick={onSignOut}
+                onClick={async () => {
+                  setDocActionError('');
+                  try {
+                    await onSignOut();
+                  } catch (err) {
+                    setDocActionError(err instanceof Error ? err.message : 'Unable to sign out right now.');
+                  }
+                }}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium bg-[#34205F] hover:bg-rose-500/80 text-[#F0E6FF] transition-colors cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
@@ -287,9 +303,9 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     </div>
                   </div>
 
-                  {docActionError && (
+                  {(docActionError || externalAuthError) && (
                     <div className="mb-4 px-4 py-2.5 rounded-2xl bg-rose-500/20 border border-rose-300/40 text-xs text-rose-100">
-                      {docActionError}
+                      {docActionError || externalAuthError}
                     </div>
                   )}
 

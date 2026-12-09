@@ -128,9 +128,25 @@ export function reportClientError(
         route: (route || window.location.pathname).slice(0, 200),
         stack: stack.slice(0, 1000),
       }),
-    });
-  } catch {
-    // Non-fatal telemetry failure
+    })
+      .then(async (res) => {
+        if (!res.ok) {
+          const text = await res.text().catch(() => '');
+          console.warn('[TELEMETRY_API_ERROR]', {
+            endpoint: '/api/telemetry/error',
+            status: res.status,
+            bodyPreview: text.slice(0, 120),
+          });
+        }
+      })
+      .catch((fetchErr) => {
+        console.warn('[TELEMETRY_NETWORK_ERROR]', {
+          endpoint: '/api/telemetry/error',
+          error: fetchErr instanceof Error ? fetchErr.message : String(fetchErr),
+        });
+      });
+  } catch (err) {
+    console.warn('[TELEMETRY_SETUP_ERROR]', err);
   }
 }
 

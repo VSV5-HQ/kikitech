@@ -14,6 +14,7 @@ import { KikiMascot } from './KikiMascot';
 import { extractPdfPagesText } from '../services/pdfProcessor';
 import { importDocxToHtml, importPptxFile, importSpreadsheetFile } from '../services/officeProcessor';
 import { findToolById } from '../utils/toolCatalog';
+import { safeFetchJson } from '../utils/safeFetch';
 
 export interface ChatMessage {
   id: string;
@@ -158,7 +159,13 @@ export const KikiAiDrawer: React.FC<KikiAiDrawerProps> = ({
         .filter(Boolean)
         .join('\n\n---\n\n');
 
-      const res = await fetch('/api/ai/chat', {
+      const data = await safeFetchJson<{
+        reply?: string;
+        recommendedToolId?: string;
+        recommendedToolName?: string;
+        stepByStep?: string[];
+        suggestedFollowUps?: string[];
+      }>('/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -169,18 +176,13 @@ export const KikiAiDrawer: React.FC<KikiAiDrawerProps> = ({
         }),
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'KiKi AI encountered an error.');
-      }
-
       const matchedTool = data.recommendedToolId ? findToolById(data.recommendedToolId) : undefined;
       setMessages((prev) => [
         ...prev,
         {
           id: `a-${Date.now()}`,
           role: 'assistant',
-          text: data.reply,
+          text: data.reply || 'I am here to help with your document!',
           recommendedToolId: matchedTool ? matchedTool.id : undefined,
           recommendedToolName: matchedTool ? matchedTool.name : data.recommendedToolName,
           stepByStep: Array.isArray(data.stepByStep) ? data.stepByStep : undefined,
@@ -188,6 +190,7 @@ export const KikiAiDrawer: React.FC<KikiAiDrawerProps> = ({
         },
       ]);
     } catch (err) {
+      console.error('[KIKI_AI_CHAT_FAILED]', err);
       const msg = err instanceof Error ? err.message : 'Unable to connect to KiKi AI.';
       setErrorMsg(msg);
     } finally {

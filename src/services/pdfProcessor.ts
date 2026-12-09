@@ -555,6 +555,9 @@ export async function applyAnnotationsAndRedactionsToPdf(
       /^data:image\/(png|jpeg|jpg);base64,/i.test(ann.imageDataUrl)
     ) {
       const res = await fetch(ann.imageDataUrl);
+      if (!res.ok) {
+        throw new Error(`Failed to decode embedded image annotation (HTTP ${res.status}).`);
+      }
       const imgBytes = new Uint8Array(await res.arrayBuffer());
       const embedded = ann.imageDataUrl.includes('image/jpeg')
         ? await pdf.embedJpg(imgBytes)
@@ -873,6 +876,9 @@ export async function runOcrOnFile(
       allText.push(`--- Page ${i + 1} ---\n${text}`);
 
       const imgRes = await fetch(imagesToScan[i].dataUrl);
+      if (!imgRes.ok) {
+        throw new Error(`Failed to decode OCR page image (HTTP ${imgRes.status}).`);
+      }
       const imgBytes = new Uint8Array(await imgRes.arrayBuffer());
       const embedded = imagesToScan[i].dataUrl.includes('image/jpeg')
         ? await searchablePdf.embedJpg(imgBytes)

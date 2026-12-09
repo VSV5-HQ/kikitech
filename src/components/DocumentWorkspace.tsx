@@ -67,6 +67,7 @@ import {
   sortRowsByColumn,
 } from '../utils/spreadsheetEngine';
 import { SavedDocRecord } from '../services/firestoreService';
+import { safeFetchJson } from '../utils/safeFetch';
 
 export type WorkspaceMode = 'word' | 'excel' | 'powerpoint';
 
@@ -286,8 +287,10 @@ export const DocumentWorkspace: React.FC<DocumentWorkspaceProps> = ({
       });
       setDocId(savedId);
       setSaveStatus('Saved');
-    } catch {
-      setSaveStatus('Saved locally');
+    } catch (err) {
+      console.error('[DOCUMENT_SAVE_FAILED]', err);
+      setSaveStatus('Save failed');
+      setAiError(err instanceof Error ? err.message : 'Unable to save document.');
     }
   };
 
@@ -391,7 +394,7 @@ export const DocumentWorkspace: React.FC<DocumentWorkspaceProps> = ({
           ? `${slides[activeSlideIdx]?.title || ''}\n${slides[activeSlideIdx]?.body || ''}`
           : getCurrentContextText();
 
-      const res = await fetch('/api/ai/write', {
+      const data = await safeFetchJson<{ result?: string }>('/api/ai/write', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -401,10 +404,9 @@ export const DocumentWorkspace: React.FC<DocumentWorkspaceProps> = ({
           instructions: `Create a helpful draft for "${docTitle}"`,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'KiKi AI request failed.');
       setAiResultPreview(data.result || '');
     } catch (err) {
+      console.error('[KIKI_AI_WRITE_FAILED]', err);
       setAiError(err instanceof Error ? err.message : 'KiKi AI request failed.');
     } finally {
       setAiActionLoading(false);

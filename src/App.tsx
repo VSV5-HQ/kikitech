@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
-import { auth, googleProvider } from './firebase';
+import { auth, formatFirebaseAuthError, googleProvider } from './firebase';
 import {
   HistoryRecord,
   SavedDocRecord,
@@ -76,6 +76,7 @@ export default function App() {
   const [aiOpen, setAiOpen] = useState(false);
   const [aiDocContext, setAiDocContext] = useState('');
   const [accountOpen, setAccountOpen] = useState(false);
+  const [authNotice, setAuthNotice] = useState('');
 
   const [consentStatus, setConsentStatus] = useState<CookieConsentStatus>(() => getCookieConsent());
 
@@ -141,28 +142,40 @@ export default function App() {
   }, [route, workspaceMode]);
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (nextUser) => {
-      setUser(nextUser);
-      setAuthReady(true);
-      if (nextUser) {
-        try {
-          const [prof, docs, hist] = await Promise.all([
-            ensureUserProfile(nextUser),
-            loadUserDocuments(nextUser.uid),
-            loadProcessingHistory(nextUser.uid),
-          ]);
-          setProfile(prof);
-          setDocuments(docs);
-          setHistory(hist);
-        } catch (err) {
-          reportClientError('firestore_init', err);
+    const unsub = onAuthStateChanged(
+      auth,
+      async (nextUser) => {
+        setUser(nextUser);
+        setAuthReady(true);
+        setAuthNotice('');
+        if (nextUser) {
+          try {
+            const [prof, docs, hist] = await Promise.all([
+              ensureUserProfile(nextUser),
+              loadUserDocuments(nextUser.uid),
+              loadProcessingHistory(nextUser.uid),
+            ]);
+            setProfile(prof);
+            setDocuments(docs);
+            setHistory(hist);
+          } catch (err) {
+            console.error('[FIRESTORE_INIT_FAILED]', err);
+            reportClientError('firestore_init', err);
+            setAuthNotice('Signed in, but cloud library sync is temporarily unavailable.');
+          }
+        } else {
+          setProfile(null);
+          setDocuments(loadGuestDocs());
+          setHistory([]);
         }
-      } else {
-        setProfile(null);
-        setDocuments(loadGuestDocs());
-        setHistory([]);
-      }
-    });
+      },
+      (err) => {
+        console.error('[FIREBASE_AUTH_STATE_ERROR]', err);
+        reportClientError('firebase_auth_state', err);
+        setAuthReady(true);
+        setAuthNotice(formatFirebaseAuthError(err));
+      },
+    );
     return unsub;
   }, []);
 
@@ -196,12 +209,30 @@ export default function App() {
   };
 
   const handleSignInGoogle = async () => {
-    await signInWithPopup(auth, googleProvider);
-    trackActivityEvent('login', { method: 'google' });
+    setAuthNotice('');
+    try {
+      await signInWithPopup(auth, googleProvider);
+      trackActivityEvent('login', { method: 'google' });
+    } catch (err) {
+      const friendly = formatFirebaseAuthError(err);
+      console.error('[FIREBASE_SIGN_IN_ERROR]', err);
+      reportClientError('firebase_signin', err);
+      setAuthNotice(friendly);
+      throw new Error(friendly);
+    }
   };
 
   const handleSignOut = async () => {
-    await signOut(auth);
+    setAuthNotice('');
+    try {
+      await signOut(auth);
+    } catch (err) {
+      const friendly = formatFirebaseAuthError(err);
+      console.error('[FIREBASE_SIGN_OUT_ERROR]', err);
+      reportClientError('firebase_signout', err);
+      setAuthNotice(friendly);
+      throw new Error(friendly);
+    }
   };
 
   const handleSaveWorkspaceDoc = async (docPayload: {
@@ -316,8 +347,8 @@ export default function App() {
               await logProcessingHistory(user.uid, entry);
               const hist = await loadProcessingHistory(user.uid);
               setHistory(hist);
-            } catch {
-              // Non-fatal history logging
+            } catch (err) {
+              console.warn('[FIRESTORE_HISTORY_LOG_FAILED]', err);
             }
           }
         }}
@@ -366,6 +397,7 @@ export default function App() {
           setActiveSavedDoc(null);
           navigate({ kind: 'workspace', mode: type });
         }}
+        externalAuthError={authNotice}
       />
 
       <KikiAiDrawer

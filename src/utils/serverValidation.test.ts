@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   createRateLimiter,
   isOriginAllowed,
+  parseGeminiJsonResponse,
   sanitizeTelemetryPayload,
   validateAiChatPayload,
   validateContactPayload,
@@ -70,4 +71,20 @@ test('sanitizeTelemetryPayload strips URL query tokens/keys', () => {
   assert.ok(clean);
   assert.equal(clean.message.includes('secret123'), false);
   assert.equal(clean.route.includes('abc999'), false);
+});
+
+test('parseGeminiJsonResponse handles empty, fenced JSON, and plain text safely', () => {
+  const empty = parseGeminiJsonResponse('');
+  assert.equal(empty.reply, 'I am here to help with your document!');
+  assert.equal(empty.recommendedToolId, '');
+
+  const fenced = parseGeminiJsonResponse(
+    '```json\n{"reply":"Use Merge PDF!","recommendedToolId":"merge-pdf","recommendedToolName":"Merge PDF","stepByStep":["Step 1"],"suggestedFollowUps":["Next?"]}\n```',
+  );
+  assert.equal(fenced.reply, 'Use Merge PDF!');
+  assert.equal(fenced.recommendedToolId, 'merge-pdf');
+
+  const plain = parseGeminiJsonResponse('Here is a helpful plain answer.');
+  assert.equal(plain.reply, 'Here is a helpful plain answer.');
+  assert.equal(plain.recommendedToolId, '');
 });

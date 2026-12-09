@@ -11,12 +11,14 @@ import {
   VALID_TOOL_IDS,
   createRateLimiter,
   isOriginAllowed,
+  parseGeminiJsonResponse,
   sanitizeTelemetryPayload,
   validateAiChatPayload,
   validateAiWritePayload,
   validateContactPayload,
   validateUploadedFile,
 } from './src/utils/serverValidation';
+import { postToContactWebhook } from './src/utils/webhookClient';
 
 const PORT = Number(process.env.PORT) || 3000;
 const app = express();
@@ -63,6 +65,9 @@ app.use('/api', (req: Request, res: Response, next: NextFunction) => {
     res.status(204).end();
     return;
   }
+
+  // Ensure all API endpoints default to JSON responses
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
   next();
 });
 
@@ -293,21 +298,15 @@ app.post(
         }),
       );
 
-      const raw = (response.text ?? '{}').trim();
-      const parsed = JSON.parse(raw);
-      const safeToolId = (VALID_TOOL_IDS as readonly string[]).includes(parsed.recommendedToolId)
-        ? parsed.recommendedToolId
-        : '';
-
-      res.json({
-        reply: typeof parsed.reply === 'string' && parsed.reply ? parsed.reply : 'I am here to help with your document!',
-        recommendedToolId: safeToolId,
-        recommendedToolName: safeToolId ? String(parsed.recommendedToolName || '') : '',
-        stepByStep: Array.isArray(parsed.stepByStep) ? parsed.stepByStep.slice(0, 5) : [],
-        suggestedFollowUps: Array.isArray(parsed.suggestedFollowUps) ? parsed.suggestedFollowUps.slice(0, 3) : [],
-      });
+      const parsed = parseGeminiJsonResponse(response.text);
+      res.status(200).json(parsed);
     } catch (err: unknown) {
       const info = extractFriendlyGeminiError(err);
+      console.error('[API /api/ai/chat ERROR]', {
+        status: info.status,
+        message: info.message,
+        rawError: err instanceof Error ? err.message : String(err),
+      });
       res.status(info.status).json({ error: info.message });
     }
   },
@@ -348,9 +347,20 @@ app.post(
         }),
       );
 
-      res.json({ result: (response.text ?? '').trim() });
+      const resultText = (response.text ?? '').trim();
+      if (!resultText) {
+        console.warn('[API /api/ai/write EMPTY_RESPONSE]');
+        res.status(502).json({ error: 'KiKi AI returned an empty response. Please try again.' });
+        return;
+      }
+      res.status(200).json({ result: resultText });
     } catch (err: unknown) {
       const info = extractFriendlyGeminiError(err);
+      console.error('[API /api/ai/write ERROR]', {
+        status: info.status,
+        message: info.message,
+        rawError: err instanceof Error ? err.message : String(err),
+      });
       res.status(info.status).json({ error: info.message });
     }
   },
@@ -377,7 +387,7 @@ app.post(
       const sha256 = crypto.createHash('sha256').update(file.buffer).digest('hex');
       const previewText = validation.isText ? file.buffer.toString('utf8').slice(0, 4000) : '';
 
-      res.json({
+      res.status(200).json({
         fileName: validation.safeFileName,
         mimeType: file.mimetype,
         sizeBytes: file.size,
@@ -386,6 +396,9 @@ app.post(
         processedInCloud: true,
         note: 'Inspected strictly in temporary server memory and immediately zeroed/discarded.',
       });
+    } catch (err: unknown) {
+      console.error('[API /api/files/inspect ERROR]', err instanceof Error ? err.message : String(err));
+      res.status(500).json({ error: 'Unable to inspect the uploaded file.' });
     } finally {
       // Explicitly zero uploaded memory buffer after inspection
       file.buffer.fill(0);
@@ -397,45 +410,53 @@ app.post(
   '/api/contact',
   rateLimitMiddleware(contactRateLimiter, 10, 'Too many contact submissions. Please wait 15 minutes before trying again.'),
   async (req: Request, res: Response) => {
-    const check = validateContactPayload(req.body);
-    if (!check.ok) {
-      res.status(400).json({ error: check.error });
-      return;
-    }
-
-    const ticketId = `KIKI-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
-    const payload = {
-      ticketId,
-      receivedAt: new Date().toISOString(),
-      name: check.data.name,
-      email: check.data.email,
-      subject: check.data.subject,
-      messageLength: check.data.message.length,
-    };
-
-    console.info('[CONTACT_SUBMISSION]', JSON.stringify(payload));
-
-    const webhookUrl = process.env.CONTACT_WEBHOOK_URL?.trim();
-    if (webhookUrl) {
-      try {
-        await fetch(webhookUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            ...payload,
-            message: check.data.message,
-          }),
-        });
-      } catch (err) {
-        console.warn('[CONTACT_WEBHOOK_ERROR]', err instanceof Error ? err.message : String(err));
+    try {
+      const check = validateContactPayload(req.body);
+      if (!check.ok) {
+        res.status(400).json({ error: check.error });
+        return;
       }
-    }
 
-    res.status(201).json({
-      ok: true,
-      ticketId,
-      message: `Thank you, ${check.data.name}! Your inquiry (${ticketId}) has been recorded.`,
-    });
+      const ticketId = `KIKI-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+      const payload = {
+        ticketId,
+        receivedAt: new Date().toISOString(),
+        name: check.data.name,
+        email: check.data.email,
+        subject: check.data.subject,
+        messageLength: check.data.message.length,
+      };
+
+      console.info('[CONTACT_SUBMISSION]', JSON.stringify(payload));
+
+      let webhookForwarded: boolean | undefined;
+      const webhookUrl = process.env.CONTACT_WEBHOOK_URL?.trim();
+      if (webhookUrl) {
+        const webhookResult = await postToContactWebhook(webhookUrl, {
+          ...payload,
+          message: check.data.message,
+        });
+        webhookForwarded = webhookResult.ok;
+        if (!webhookResult.ok) {
+          console.warn('[CONTACT_WEBHOOK_ERROR]', {
+            endpoint: '/api/contact',
+            webhookStatus: webhookResult.status,
+            redirected: webhookResult.redirected,
+            error: webhookResult.error,
+          });
+        }
+      }
+
+      res.status(201).json({
+        ok: true,
+        ticketId,
+        ...(webhookForwarded !== undefined ? { webhookForwarded } : {}),
+        message: `Thank you, ${check.data.name}! Your inquiry (${ticketId}) has been recorded.`,
+      });
+    } catch (err: unknown) {
+      console.error('[API /api/contact ERROR]', err instanceof Error ? err.message : String(err));
+      res.status(500).json({ error: 'Unable to submit your contact inquiry right now.' });
+    }
   },
 );
 
@@ -443,13 +464,18 @@ app.post(
   '/api/telemetry/error',
   rateLimitMiddleware(telemetryRateLimiter, 40, 'Telemetry rate limit reached.'),
   (req: Request, res: Response) => {
-    const clean = sanitizeTelemetryPayload(req.body);
-    if (!clean) {
-      res.status(400).json({ error: 'Invalid telemetry payload.' });
-      return;
+    try {
+      const clean = sanitizeTelemetryPayload(req.body);
+      if (!clean) {
+        res.status(400).json({ error: 'Invalid telemetry payload.' });
+        return;
+      }
+      console.error('[CLIENT_ERROR_MONITOR]', JSON.stringify({ ...clean, ts: new Date().toISOString() }));
+      res.status(202).json({ accepted: true });
+    } catch (err: unknown) {
+      console.error('[API /api/telemetry/error ERROR]', err instanceof Error ? err.message : String(err));
+      res.status(500).json({ error: 'Unable to record telemetry event.' });
     }
-    console.error('[CLIENT_ERROR_MONITOR]', JSON.stringify({ ...clean, ts: new Date().toISOString() }));
-    res.status(202).json({ accepted: true });
   },
 );
 
@@ -505,11 +531,13 @@ app.get('/sitemap.xml', (req: Request, res: Response) => {
 
 // JSON 404 for unknown API paths
 app.use('/api', (_req: Request, res: Response) => {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.status(404).json({ error: 'API endpoint not found.' });
 });
 
-// Express JSON error handler (catches multer LIMIT_FILE_SIZE & malformed JSON)
-app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+// Express JSON error handler (catches multer LIMIT_FILE_SIZE, malformed JSON, and unexpected server errors)
+app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE') {
       res.status(413).json({
@@ -520,11 +548,20 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     res.status(400).json({ error: err.message });
     return;
   }
-  if (err && typeof err === 'object' && 'type' in err && (err as { type?: string }).type === 'entity.parse.failed') {
+  if (
+    err &&
+    typeof err === 'object' &&
+    (('type' in err && (err as { type?: string }).type === 'entity.parse.failed') ||
+      (err instanceof SyntaxError && 'status' in err && (err as { status?: number }).status === 400))
+  ) {
     res.status(400).json({ error: 'Malformed JSON request body.' });
     return;
   }
-  console.error('[SERVER_ERROR]', err instanceof Error ? err.message : String(err));
+  console.error('[SERVER_ERROR]', {
+    method: req.method,
+    path: req.originalUrl,
+    error: err instanceof Error ? err.message : String(err),
+  });
   res.status(500).json({ error: 'An unexpected server error occurred.' });
 });
 
