@@ -54,8 +54,12 @@ export const LegalPages: React.FC<LegalPagesProps> = ({
       setMessage('');
     } catch (err) {
       const clientWebhookUrl = (import.meta.env.VITE_CONTACT_WEBHOOK_URL || '').trim();
+      const hasValidClientWebhook =
+        /^https?:\/\//i.test(clientWebhookUrl) &&
+        !clientWebhookUrl.startsWith('MY_') &&
+        !clientWebhookUrl.includes('example.com');
       const canFallbackToAppsScript =
-        Boolean(clientWebhookUrl) &&
+        hasValidClientWebhook &&
         err instanceof ApiResponseError &&
         (err.status === 404 || err.status === 405 || err.message.includes('HTML'));
 
@@ -257,8 +261,16 @@ export const LegalPages: React.FC<LegalPagesProps> = ({
                 </div>
 
                 {contactError && (
-                  <div className="rounded-2xl bg-rose-500/20 border border-rose-300/40 px-4 py-2.5 text-xs text-rose-100">
-                    {contactError}
+                  <div className="rounded-2xl bg-rose-500/20 border border-rose-300/40 px-4 py-2.5 text-xs text-rose-100 space-y-1">
+                    <div>{contactError}</div>
+                    {contactError.includes('CONTACT_WEBHOOK_URL') && (
+                      <div>
+                        Direct support:{' '}
+                        <a href={`mailto:${SUPPORT_EMAIL}`} className="underline font-semibold text-white">
+                          {SUPPORT_EMAIL}
+                        </a>
+                      </div>
+                    )}
                   </div>
                 )}
                 {contactSuccess && (

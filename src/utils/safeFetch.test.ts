@@ -55,6 +55,18 @@ test('parseResponseSafely surfaces API JSON error message on HTTP error status',
   assert.equal(parsed.errorMessage, 'KiKi AI is experiencing high demand.');
 });
 
+test('parseResponseSafely handles empty HTTP 400/401/403/404/405/429/500 responses with clear messages', async () => {
+  const statuses = [400, 401, 403, 404, 405, 429, 500];
+  for (const status of statuses) {
+    const res = new Response('', { status });
+    const parsed = await parseResponseSafely(res, '/api/ai/write');
+    assert.equal(parsed.ok, false);
+    assert.equal(parsed.data, null);
+    assert.ok(parsed.errorMessage?.includes(String(status)), `Expected message to mention HTTP ${status}`);
+    assert.match(parsed.errorMessage || '', /empty response/i);
+  }
+});
+
 test('safeFetchJson throws ApiResponseError on network failure or invalid JSON', async () => {
   const originalFetch = globalThis.fetch;
   try {
@@ -63,6 +75,15 @@ test('safeFetchJson throws ApiResponseError on network failure or invalid JSON',
     await assert.rejects(
       () => safeFetchJson('/api/files/inspect', { method: 'POST' }),
       (err: unknown) => err instanceof ApiResponseError && err.status === 500 && err.url === '/api/files/inspect',
+    );
+
+    globalThis.fetch = (async () => {
+      throw new TypeError('Failed to fetch');
+    }) as typeof fetch;
+    await assert.rejects(
+      () => safeFetchJson('/api/ai/write', { method: 'POST' }),
+      (err: unknown) =>
+        err instanceof ApiResponseError && err.status === 0 && /network connection/i.test(err.message),
     );
   } finally {
     globalThis.fetch = originalFetch;

@@ -276,6 +276,22 @@ export function sanitizeTelemetryPayload(body: unknown): {
   };
 }
 
+export function isValidConfiguredWebhookUrl(rawUrl: string | undefined): string | null {
+  const trimmed = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+  if (!trimmed || trimmed.startsWith('MY_') || trimmed.includes('example.com')) {
+    return null;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
 export function isOriginAllowed(
   originHeader: string | undefined,
   allowedOriginsEnv = '',
@@ -292,6 +308,7 @@ export function isOriginAllowed(
     const configured = [
       ...allowedOriginsEnv.split(',').map((s) => s.trim()),
       appUrlEnv.trim(),
+      'https://kikitech.pages.dev',
     ].filter((s) => s && !s.includes('MY_APP_URL'));
 
     for (const candidate of configured) {
@@ -309,10 +326,13 @@ export function isOriginAllowed(
       return true;
     }
 
-    // Allow AI Studio / Cloud Run preview domains
+    // Allow AI Studio / Cloud Run / Cloudflare Pages / Firebase hosting domains
     if (
       parsed.protocol === 'https:' &&
-      (parsed.hostname.endsWith('.run.app') || parsed.hostname.endsWith('.web.app') || parsed.hostname.endsWith('.firebaseapp.com'))
+      (parsed.hostname.endsWith('.pages.dev') ||
+        parsed.hostname.endsWith('.run.app') ||
+        parsed.hostname.endsWith('.web.app') ||
+        parsed.hostname.endsWith('.firebaseapp.com'))
     ) {
       return true;
     }

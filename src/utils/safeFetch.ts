@@ -37,6 +37,32 @@ function extractErrorMessage(parsed: unknown): string | null {
   return null;
 }
 
+function describeHttpFailure(status: number, statusText: string, endpointUrl: string): string {
+  const base = `${endpointUrl} returned HTTP ${status}${statusText ? ` (${statusText})` : ''}`;
+  switch (status) {
+    case 400:
+      return `Invalid request sent to ${endpointUrl} (HTTP 400). Please verify your input.`;
+    case 401:
+      return `Authentication or API authorization failed for ${endpointUrl} (HTTP 401).`;
+    case 403:
+      return `Access denied by ${endpointUrl} (HTTP 403). Check origin or permission settings.`;
+    case 404:
+      return `API endpoint ${endpointUrl} was not found (HTTP 404). Verify Cloudflare Pages Functions deployment.`;
+    case 405:
+      return `Method not allowed on ${endpointUrl} (HTTP 405). Verify the backend API handler is deployed.`;
+    case 429:
+      return `Rate limit exceeded on ${endpointUrl} (HTTP 429). Please wait a moment and try again.`;
+    case 500:
+      return `Server error occurred inside ${endpointUrl} (HTTP 500). Please try again shortly.`;
+    case 502:
+    case 503:
+    case 504:
+      return `Service temporarily unavailable at ${endpointUrl} (HTTP ${status}). Please try again shortly.`;
+    default:
+      return `Request to ${base} failed.`;
+  }
+}
+
 /**
  * Safely parses a Response object by inspecting status, Content-Type, and raw text
  * before calling JSON.parse—preventing "Unexpected end of JSON input" crashes.
@@ -65,7 +91,7 @@ export async function parseResponseSafely<T = unknown>(
   if (!trimmed) {
     const msg = response.ok
       ? `The server returned an empty response from ${endpointUrl}. Please try again.`
-      : `Request to ${endpointUrl} failed with HTTP ${response.status}${response.statusText ? ` (${response.statusText})` : ''} and returned an empty response.`;
+      : `${describeHttpFailure(response.status, response.statusText, endpointUrl)} The server returned an empty response.`;
     console.error('[API_EMPTY_RESPONSE]', {
       endpoint: endpointUrl,
       status: response.status,
@@ -100,7 +126,7 @@ export async function parseResponseSafely<T = unknown>(
 
   if (!response.ok) {
     const serverMsg = jsonValid ? extractErrorMessage(parsed) : null;
-    let fallbackMsg = `Request to ${endpointUrl} failed (HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ''}).`;
+    let fallbackMsg = describeHttpFailure(response.status, response.statusText, endpointUrl);
     if (!jsonValid) {
       if (looksLikeHtml(trimmed, contentType)) {
         fallbackMsg = `The API endpoint ${endpointUrl} returned an HTML error page instead of JSON (HTTP ${response.status}).`;

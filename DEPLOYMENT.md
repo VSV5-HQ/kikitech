@@ -2,64 +2,75 @@
 
 ## 1. Architecture Summary
 - **Frontend**: React 19 + Vite + TypeScript + Tailwind CSS v4 (PDF & Office processing via `pdf-lib`, `pdfjs-dist`, `tesseract.js`, `docx`, `mammoth`, `xlsx`, `pptxgenjs`).
-- **Backend**: Node.js + Express (`server.ts`) serving `/api/*` endpoints (KiKi AI via Google Gemini `@google/genai`, in-memory file inspection, contact form intake, error telemetry, dynamic `/robots.txt` & `/sitemap.xml`) and static `dist/` SPA bundle in production.
+- **Cloudflare Pages Backend (`/functions`)**: Serverless Cloudflare Pages Functions under `/functions/api/`:
+  - `GET /api/health` (`functions/api/health.js`)
+  - `POST /api/ai/write` (`functions/api/ai/write.js`)
+  - `POST /api/ai/chat` (`functions/api/ai/chat.js`)
+  - `POST /api/contact` (`functions/api/contact.js`)
+  - `POST /api/files/inspect` (`functions/api/files/inspect.js`)
+  - `POST /api/telemetry/error` (`functions/api/telemetry/error.js`)
+  - JSON `404` catch-all (`functions/api/[[path]].js`) and explicit JSON `405` responses for unsupported HTTP methods.
+- **Local / Container Backend (`server.ts`)**: Node.js + Express (`server.ts`) mirroring all `/api/*` endpoints for local development and optional Cloud Run deployment.
 - **Database & Auth**: Google Firebase (`upbeat-coast-c4cnq`) with Firebase Authentication (Google OAuth), Cloud Firestore (`firestore.rules` + `firestore.indexes.json`), and Firebase Storage (`storage.rules`).
 
 ---
 
-## 2. Required Production Environment Variables
-Configure these in your Cloud Run / container runtime secrets or `.env` (never commit real secrets to source control):
+## 2. Cloudflare Pages Build & Deployment Configuration
+1. **Framework preset**: Vite (or None)
+2. **Build command**: `npm run build`
+3. **Build output directory**: `dist`
+4. **Functions directory**: `/functions` (auto-detected by Cloudflare Pages at the repository root — do NOT move `/functions` inside `dist/`).
+5. **Compatibility**: Functions use pure Web Standard APIs (`Request`, `Response`, `crypto.subtle`, `fetch`), no Node-only builtins required.
 
-| Variable | Required | Purpose |
-| --- | --- | --- |
-| `GEMINI_API_KEY` | **Yes** | Server-side API key for KiKi AI (`/api/ai/chat`, `/api/ai/write`) |
-| `NODE_ENV` | **Yes** | Set to `production` to enable compiled `dist/` serving & HSTS header |
-| `PORT` | Optional | HTTP port (defaults to `3000`; Cloud Run injects `PORT` automatically) |
-| `APP_URL` | **Yes** | Canonical public origin (e.g. `https://app.yourdomain.com`) for CORS, `robots.txt`, and `sitemap.xml` |
-| `ALLOWED_ORIGINS` | Recommended | Comma-separated allowed CORS origins |
-| `VITE_SITE_URL` | Recommended | Build-time canonical origin for client SEO metadata & OpenGraph |
-| `VITE_GA_MEASUREMENT_ID` | Optional | Google Analytics 4 Measurement ID (`G-XXXXXXXXXX`), loaded only after cookie consent |
-| `VITE_GSC_VERIFICATION` | Optional | Google Search Console verification meta tag token |
-| `VITE_SUPPORT_EMAIL` | Optional | Support contact email shown on Contact/Legal pages |
-| `CONTACT_WEBHOOK_URL` | Optional | Webhook destination for forwarding Contact Us submissions |
+### Required Cloudflare Pages Environment Variables
+Configure in **Cloudflare Pages → Settings → Environment variables** (both **Production** and **Preview**):
 
-*Note:* Any `VITE_*` variable is embedded at Vite build time (`npm run build`), so set those in your CI/build environment before building the container or static bundle.
+| Variable | Visibility | Required | Purpose |
+| --- | --- | --- | --- |
+| `GEMINI_API_KEY` | **Secret** (Server-only) | **Yes** | Server-side Google Gemini API key for `/api/ai/write` and `/api/ai/chat` |
+| `GEMINI_MODEL` | Plaintext / Secret | Optional | Gemini REST model ID for Pages Functions (defaults to `gemini-2.5-flash`) |
+| `CONTACT_WEBHOOK_URL` | **Secret** (Server-only) | **Yes** (for Contact form) | Destination webhook (e.g. Google Apps Script Web App with access = `Anyone`, Slack, Discord) |
+| `APP_URL` | Plaintext | **Yes** | Canonical origin (`https://kikitech.pages.dev`) for CORS |
+| `ALLOWED_ORIGINS` | Plaintext | Recommended | Comma-separated allowed CORS origins (`https://kikitech.pages.dev`) |
+| `VITE_SITE_URL` | Plaintext (Build-time) | Recommended | Canonical URL (`https://kikitech.pages.dev`) for SEO metadata |
+| `VITE_SUPPORT_EMAIL` | Plaintext (Build-time) | Recommended | Support email shown on Contact & Legal pages |
+| `VITE_GA_MEASUREMENT_ID` | Plaintext (Build-time) | Optional | Google Analytics 4 ID (`G-XXXXXXXXXX`), consent-gated |
+| `VITE_GSC_VERIFICATION` | Plaintext (Build-time) | Optional | Additional Google Search Console token if needed |
+
+*Security check:* Never prefix `GEMINI_API_KEY` or `CONTACT_WEBHOOK_URL` with `VITE_`. Vite embeds `VITE_*` variables into browser JS bundles.
 
 ---
 
-## 3. Firebase Production Configuration Steps
-1. Verify `firebase-applet-config.json` matches your production Firebase project (`upbeat-coast-c4cnq` or your dedicated production Firebase project).
-2. Deploy Firestore rules, Firestore composite indexes, and Storage rules via Firebase CLI:
+## 3. Firebase Production Configuration Steps (Fixes `auth/unauthorized-domain`)
+1. Verify `firebase-applet-config.json` matches your production Firebase project (`upbeat-coast-c4cnq`).
+2. In **Firebase Console → Authentication → Settings → Authorized domains**, click **Add domain** and add:
+   - `kikitech.pages.dev`
+   - Any preview subdomain or custom domain (e.g. `*.kikitech.pages.dev` is not supported as a wildcard in Firebase Auth — add specific hostnames you test Google Sign-In on)
+3. Verify **Firebase Console → Authentication → Sign-in method → Google** is enabled and has a valid support email configured.
+4. Deploy Firestore rules, Firestore composite indexes, and Storage rules via Firebase CLI:
    ```bash
    npx firebase-tools deploy --only firestore:rules,firestore:indexes,storage --project upbeat-coast-c4cnq
    ```
-3. In **Firebase Console → Authentication → Settings → Authorized domains**, add your custom production domain (e.g. `kikitech.yourdomain.com`) so Google Sign-In popup works without `auth/unauthorized-domain`.
 
 ---
 
-## 4. Production Hosting (Google Cloud Run Recommended)
-A multi-stage `Dockerfile` and `.dockerignore` are included in the repository root.
+## 4. Alternative Hosting (Google Cloud Run)
+A multi-stage `Dockerfile` and `.dockerignore` are included in the repository root for Express deployment:
 
 ```bash
-# Build & deploy to Cloud Run
 gcloud run deploy kiki-tech \
   --source . \
   --region asia-northeast1 \
   --allow-unauthenticated \
   --set-env-vars "NODE_ENV=production,APP_URL=https://your-domain.com,ALLOWED_ORIGINS=https://your-domain.com" \
-  --set-secrets "GEMINI_API_KEY=GEMINI_API_KEY:latest"
+  --set-secrets "GEMINI_API_KEY=GEMINI_API_KEY:latest,CONTACT_WEBHOOK_URL=CONTACT_WEBHOOK_URL:latest"
 ```
-
-Minimum recommended container sizing:
-- **Runtime**: Node.js 22 LTS
-- **Memory**: `512 MiB` – `1 GiB` (supports concurrent 25 MB in-memory file inspections)
-- **CPU**: `1 vCPU`
 
 ---
 
-## 5. Custom Domain & Managed HTTPS Setup
-1. In **Google Cloud Run → Manage Custom Domains** (or Cloudflare / Load Balancer), map your apex or subdomain (`kikitech.yourdomain.com`) to the Cloud Run service.
-2. Add the DNS `CNAME` or `A`/`AAAA` records provided by Cloud Run at your DNS registrar.
-3. Cloud Run automatically provisions and renews **managed TLS/SSL certificates (HTTPS)** once DNS propagates.
-4. Confirm HTTPS works, then update `APP_URL`, `ALLOWED_ORIGINS`, `VITE_SITE_URL`, and **Firebase Authorized Domains** to match your exact `https://` custom domain.
-5. Submit `https://your-domain.com/sitemap.xml` inside **Google Search Console**.
+## 5. Google Apps Script Contact Webhook Setup
+If using Google Apps Script for `CONTACT_WEBHOOK_URL`:
+1. Deploy as a **Web app** (`Execute as: Me`, `Who has access: Anyone`).
+2. Copy the `/exec` URL into Cloudflare Pages `CONTACT_WEBHOOK_URL` secret.
+3. Both `functions/api/contact.js` and `server.ts` follow Apps Script `302` redirects cleanly and reject `accounts.google.com` login redirects with a clear HTTP `502` JSON error instead of returning a false success.
+

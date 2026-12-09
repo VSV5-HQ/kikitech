@@ -64,6 +64,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   const [settingsError, setSettingsError] = useState('');
   const [docActionError, setDocActionError] = useState('');
   const [authError, setAuthError] = useState('');
+  const [signingIn, setSigningIn] = useState(false);
 
   useEffect(() => {
     setDisplayName(profile?.displayName || user?.displayName || '');
@@ -131,17 +132,22 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             <div className="flex flex-wrap items-center justify-center gap-3">
               <button
                 type="button"
+                disabled={signingIn}
                 onClick={async () => {
+                  if (signingIn) return;
                   setAuthError('');
+                  setSigningIn(true);
                   try {
                     await onSignInGoogle();
                   } catch (err) {
                     setAuthError(err instanceof Error ? err.message : 'Sign-in failed.');
+                  } finally {
+                    setSigningIn(false);
                   }
                 }}
-                className="px-7 py-3.5 rounded-full bg-white text-[#34205F] font-semibold hover:bg-[#F0E6FF] transition-colors shadow-lg cursor-pointer"
+                className="px-7 py-3.5 rounded-full bg-white text-[#34205F] font-semibold hover:bg-[#F0E6FF] disabled:opacity-60 transition-colors shadow-lg cursor-pointer"
               >
-                Continue with Google
+                {signingIn ? 'Signing in...' : 'Continue with Google'}
               </button>
               <button
                 type="button"

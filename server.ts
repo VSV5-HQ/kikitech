@@ -11,6 +11,7 @@ import {
   VALID_TOOL_IDS,
   createRateLimiter,
   isOriginAllowed,
+  isValidConfiguredWebhookUrl,
   parseGeminiJsonResponse,
   sanitizeTelemetryPayload,
   validateAiChatPayload,
@@ -143,11 +144,20 @@ function extractFriendlyGeminiError(err: unknown): { status: number; message: st
   }
 
   const lower = `${parsedMessage} ${apiStatus}`.toLowerCase();
+  const isInvalidKey =
+    code === 401 || lower.includes('api key not valid') || lower.includes('unauthenticated');
   const isUnavailable =
     code === 503 || lower.includes('unavailable') || lower.includes('high demand') || lower.includes('overloaded');
   const isRateLimit = code === 429 || lower.includes('resource_exhausted') || lower.includes('quota');
   const isNetwork = lower.includes('fetch failed') || lower.includes('econnreset') || lower.includes('timeout');
 
+  if (isInvalidKey) {
+    return {
+      status: 401,
+      message: 'The configured GEMINI_API_KEY was rejected by the AI provider. Please verify your API key.',
+      retryable: false,
+    };
+  }
   if (isUnavailable) {
     return {
       status: 503,
@@ -417,6 +427,18 @@ app.post(
         return;
       }
 
+      const webhookUrl = isValidConfiguredWebhookUrl(process.env.CONTACT_WEBHOOK_URL);
+      if (!webhookUrl) {
+        console.warn('[API /api/contact MISSING_WEBHOOK_CONFIG]');
+        res.status(503).json({
+          ok: false,
+          configured: false,
+          error:
+            'Contact delivery webhook (CONTACT_WEBHOOK_URL) is not configured yet. Please email support directly or configure CONTACT_WEBHOOK_URL.',
+        });
+        return;
+      }
+
       const ticketId = `KIKI-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
       const payload = {
         ticketId,
@@ -429,29 +451,30 @@ app.post(
 
       console.info('[CONTACT_SUBMISSION]', JSON.stringify(payload));
 
-      let webhookForwarded: boolean | undefined;
-      const webhookUrl = process.env.CONTACT_WEBHOOK_URL?.trim();
-      if (webhookUrl) {
-        const webhookResult = await postToContactWebhook(webhookUrl, {
-          ...payload,
-          message: check.data.message,
+      const webhookResult = await postToContactWebhook(webhookUrl, {
+        ...payload,
+        message: check.data.message,
+      });
+
+      if (!webhookResult.ok) {
+        console.error('[API /api/contact WEBHOOK_FAILED]', {
+          endpoint: '/api/contact',
+          webhookStatus: webhookResult.status,
+          redirected: webhookResult.redirected,
+          error: webhookResult.error,
         });
-        webhookForwarded = webhookResult.ok;
-        if (!webhookResult.ok) {
-          console.warn('[CONTACT_WEBHOOK_ERROR]', {
-            endpoint: '/api/contact',
-            webhookStatus: webhookResult.status,
-            redirected: webhookResult.redirected,
-            error: webhookResult.error,
-          });
-        }
+        res.status(502).json({
+          ok: false,
+          error: webhookResult.error || 'Failed to deliver your contact message to the support webhook.',
+        });
+        return;
       }
 
       res.status(201).json({
         ok: true,
         ticketId,
-        ...(webhookForwarded !== undefined ? { webhookForwarded } : {}),
-        message: `Thank you, ${check.data.name}! Your inquiry (${ticketId}) has been recorded.`,
+        webhookForwarded: true,
+        message: `Thank you, ${check.data.name}! Your inquiry (${ticketId}) has been delivered.`,
       });
     } catch (err: unknown) {
       console.error('[API /api/contact ERROR]', err instanceof Error ? err.message : String(err));
@@ -528,6 +551,26 @@ app.get('/sitemap.xml', (req: Request, res: Response) => {
   res.setHeader('Content-Type', 'application/xml; charset=utf-8');
   res.send(xml);
 });
+
+// JSON 405 for unsupported HTTP methods on known API endpoints
+const METHOD_NOT_ALLOWED_ALLOW: Record<string, string> = {
+  '/api/health': 'GET, OPTIONS',
+  '/api/ai/chat': 'POST, OPTIONS',
+  '/api/ai/write': 'POST, OPTIONS',
+  '/api/files/inspect': 'POST, OPTIONS',
+  '/api/contact': 'POST, OPTIONS',
+  '/api/telemetry/error': 'POST, OPTIONS',
+};
+
+for (const [routePath, allowHeader] of Object.entries(METHOD_NOT_ALLOWED_ALLOW)) {
+  app.all(routePath, (req: Request, res: Response) => {
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Allow', allowHeader);
+    res.status(405).json({
+      error: `Method ${req.method} is not allowed on this endpoint. Allowed methods: ${allowHeader}.`,
+    });
+  });
+}
 
 // JSON 404 for unknown API paths
 app.use('/api', (_req: Request, res: Response) => {
