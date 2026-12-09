@@ -1,0 +1,157 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Outfit', system-ui, sans-serif;
+    --font-body: 'DM Sans', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    width: 100%;
+    min-height: 100%;
+    background-color: #49366F;
+    overflow-x: hidden;
+  }
+
+  body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: 100vh;
+    font-family: var(--font-body);
+    background-color: #49366F;
+    color: #FFFFFF;
+    overflow-x: hidden;
+  }
+
+  #root {
+    width: 100%;
+    min-height: 100vh;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono-tabular {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@keyframes kikiFloatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes kikiFloatAlt {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(6px);
+  }
+}
+
+.animate-kiki-float {
+  animation: kikiFloatSlow 4.2s ease-in-out infinite;
+}
+
+.animate-kiki-float-alt {
+  animation: kikiFloatAlt 4.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-kiki-float,
+  .animate-kiki-float-alt {
+    animation: none;
+  }
+}
+
+/* Tiptap Word Editor Document Page Styling */
+.kiki-word-prose .ProseMirror {
+  outline: none;
+  min-height: 680px;
+  color: #1F123B;
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.kiki-word-prose .ProseMirror h1 {
+  font-family: var(--font-display);
+  font-size: 1.875rem;
+  font-weight: 700;
+  color: #34205F;
+  margin-bottom: 0.75rem;
+}
+
+.kiki-word-prose .ProseMirror h2 {
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  font-weight: 700;
+  color: #49366F;
+  margin-top: 1.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.kiki-word-prose .ProseMirror h3 {
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: #49366F;
+  margin-top: 1rem;
+  margin-bottom: 0.4rem;
+}
+
+.kiki-word-prose .ProseMirror p {
+  margin-bottom: 0.65rem;
+}
+
+.kiki-word-prose .ProseMirror ul {
+  list-style-type: disc;
+  padding-left: 1.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.kiki-word-prose .ProseMirror ol {
+  list-style-type: decimal;
+  padding-left: 1.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.kiki-word-prose .ProseMirror table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 1rem 0;
+}
+
+.kiki-word-prose .ProseMirror th,
+.kiki-word-prose .ProseMirror td {
+  border: 1px solid #C8B5EE;
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  min-width: 80px;
+}
+
+.kiki-word-prose .ProseMirror th {
+  background-color: #F0E6FF;
+  font-weight: 600;
+  color: #34205F;
+}
+
+.kiki-word-prose .ProseMirror img {
+  max-width: 100%;
+  border-radius: 10px;
+  margin: 0.75rem 0;
+}

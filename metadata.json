@@ -1,0 +1,6 @@
+{
+  "name": "KiKi Tech",
+  "description": "KiKi Tech – AI-Powered Document Editor & PDF Platform powered by KiKi AI, your smart scholar bunny assistant.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

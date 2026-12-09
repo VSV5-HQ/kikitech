@@ -1,0 +1,169 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile and workspace preferences.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "preferredWorkspace": {
+          "type": "string",
+          "enum": ["word", "excel", "powerpoint", "pdf"]
+        },
+        "aiTone": {
+          "type": "string",
+          "enum": ["friendly", "concise", "academic"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "preferredWorkspace", "aiTone", "createdAt", "updatedAt"]
+    },
+    "SavedDocument": {
+      "title": "SavedDocument",
+      "description": "User saved document in Word, Excel, PowerPoint, or PDF metadata format.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "docType": {
+          "type": "string",
+          "enum": ["word", "excel", "powerpoint", "pdf"]
+        },
+        "wordHtml": {
+          "type": "string",
+          "maxLength": 300000
+        },
+        "sheetRows": {
+          "type": "array"
+        },
+        "slides": {
+          "type": "array"
+        },
+        "summaryText": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "isFavorite": {
+          "type": "boolean"
+        },
+        "fileSizeBytes": {
+          "type": "number"
+        },
+        "pageCount": {
+          "type": "number"
+        },
+        "lastToolUsed": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "title", "docType", "isFavorite", "fileSizeBytes", "pageCount", "createdAt", "updatedAt"]
+    },
+    "ProcessingRecord": {
+      "title": "ProcessingRecord",
+      "description": "Record of a document tool operation performed by a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "toolId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "toolName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "inputFileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "outputFileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "inputSizeBytes": {
+          "type": "number"
+        },
+        "outputSizeBytes": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["completed", "failed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "toolId", "toolName", "inputFileName", "outputFileName", "inputSizeBytes", "outputSizeBytes", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-isolated user profile and account preferences."
+    },
+    "/documents/{documentId}": {
+      "schema": { "$ref": "#/entities/SavedDocument" },
+      "description": "User documents, recent edits, and favorites."
+    },
+    "/history/{historyId}": {
+      "schema": { "$ref": "#/entities/ProcessingRecord" },
+      "description": "User document processing activity log."
+    }
+  }
+}

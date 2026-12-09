@@ -1,0 +1,54 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Global default deny
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAllowedDocumentType() {
+      return request.resource.contentType.matches(
+        '^(application/pdf|application/vnd\\.openxmlformats-officedocument\\.(wordprocessingml\\.document|spreadsheetml\\.sheet|presentationml\\.presentation)|text/plain|text/csv|image/(png|jpeg))$'
+      );
+    }
+
+    // Persistent user document uploads (strictly owner-isolated)
+    match /users/{userId}/documents/{fileId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isVerified()
+        && isOwner(userId)
+        && fileId.matches('^[a-zA-Z0-9_.-]{1,140}$')
+        && request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 25 * 1024 * 1024
+        && isAllowedDocumentType();
+      allow delete: if isVerified() && isOwner(userId);
+    }
+
+    // Ephemeral user processing uploads (strictly owner-isolated, max 25 MB)
+    match /temp/{userId}/{fileId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isVerified()
+        && isOwner(userId)
+        && fileId.matches('^[a-zA-Z0-9_.-]{1,140}$')
+        && request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 25 * 1024 * 1024
+        && isAllowedDocumentType();
+      allow delete: if isVerified() && isOwner(userId);
+    }
+  }
+}
