@@ -8,24 +8,33 @@ export const ALLOWED_UPLOAD_EXTENSIONS = new Set([
   '.png',
   '.jpg',
   '.jpeg',
+  '.webp',
+  '.gif',
+  '.svg',
+  '.html',
+  '.htm',
   '.txt',
   '.csv',
   '.md',
   '.json',
 ]);
 
-export const TEXT_UPLOAD_EXTENSIONS = new Set(['.txt', '.csv', '.md', '.json']);
+export const TEXT_UPLOAD_EXTENSIONS = new Set(['.txt', '.csv', '.md', '.json', '.html', '.htm', '.svg']);
 
 export const VALID_TOOL_IDS = [
   'merge-pdf', 'split-pdf', 'reorder-pages', 'delete-pages', 'extract-pages', 'rotate-pdf', 'organize-pdf',
   'pdf-to-word', 'pdf-to-excel', 'pdf-to-powerpoint', 'pdf-to-jpg', 'pdf-to-png', 'pdf-to-txt',
-  'word-to-pdf', 'excel-to-pdf', 'powerpoint-to-pdf', 'images-to-pdf',
+  'word-to-pdf', 'excel-to-pdf', 'powerpoint-to-pdf', 'images-to-pdf', 'html-to-pdf', 'pdf-to-markdown',
   'edit-pdf', 'add-text', 'add-images', 'highlight', 'underline', 'add-comments', 'draw',
   'add-shapes', 'add-links', 'add-signatures', 'add-watermarks', 'add-page-numbers',
   'protect-pdf', 'unlock-pdf', 'redact-pdf', 'flatten-pdf', 'manage-metadata',
   'compress-pdf', 'repair-pdf', 'ocr-pdf', 'optimize-pdf',
   'compare-pdf', 'crop-pdf', 'rotate-pages', 'pdf-to-pdfa',
   'word-editor', 'excel-editor', 'powerpoint-editor',
+  'compress-image', 'resize-image', 'crop-image', 'photo-editor', 'rotate-image', 'watermark-image',
+  'meme-generator', 'blur-face', 'convert-to-jpg', 'png-to-jpg', 'jpg-to-png', 'webp-to-jpg',
+  'jpg-to-webp', 'gif-convert', 'svg-to-png', 'remove-background', 'image-upscaler', 'image-enhancer',
+  'ai-pdf-chat', 'ai-summarizer', 'ai-translator', 'ai-writer', 'ai-grammar', 'ai-qa',
 ];
 
 export const KIKI_SYSTEM_INSTRUCTION = `You are KiKi AI, the Scholar Bunny assistant for KiKi Tech ("Your Documents, Made Magical!").
@@ -211,7 +220,10 @@ const VALID_WRITE_ACTIONS = new Set([
   'summarize',
   'explain',
   'generate',
+  'qa',
 ]);
+
+const VALID_SUMMARY_MODES = new Set(['short', 'detailed', 'key_points', 'conclusions']);
 
 export function validateAiWritePayload(body) {
   if (!body || typeof body !== 'object') {
@@ -219,8 +231,10 @@ export function validateAiWritePayload(body) {
   }
   const rawAction = typeof body.action === 'string' ? body.action : 'improve';
   const action = VALID_WRITE_ACTIONS.has(rawAction) ? rawAction : 'improve';
-  const text = typeof body.text === 'string' ? body.text.slice(0, 20000) : '';
+  const text = typeof body.text === 'string' ? body.text.slice(0, 24000) : '';
   const instructions = typeof body.instructions === 'string' ? body.instructions.slice(0, 2000) : '';
+  const rawSummaryMode = typeof body.summaryMode === 'string' ? body.summaryMode : 'key_points';
+  const summaryMode = VALID_SUMMARY_MODES.has(rawSummaryMode) ? rawSummaryMode : 'key_points';
   const targetLanguage =
     typeof body.targetLanguage === 'string' && body.targetLanguage.trim()
       ? body.targetLanguage.trim().replace(/[^\w\s-]/g, '').slice(0, 40)
@@ -237,9 +251,13 @@ export function validateAiWritePayload(body) {
     return { ok: false, error: 'Please provide a document title or instructions for KiKi to draft.' };
   }
 
+  if (action === 'qa' && !instructions.trim()) {
+    return { ok: false, error: 'Please enter a question about your document.' };
+  }
+
   return {
     ok: true,
-    data: { action, text, targetLanguage, instructions },
+    data: { action, text, targetLanguage, instructions, summaryMode },
   };
 }
 
@@ -415,12 +433,88 @@ export function parseGeminiJsonResponse(rawText) {
   }
 }
 
-export function getConfiguredGeminiKey(env = {}) {
-  const apiKey = typeof env.GEMINI_API_KEY === 'string' ? env.GEMINI_API_KEY.trim() : '';
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+function cleanEnvValue(raw) {
+  if (typeof raw !== 'string') return '';
+  let trimmed = raw.trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'") && trimmed.length >= 2)
+  ) {
+    trimmed = trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+function isPlaceholderSecret(val) {
+  if (!val) return true;
+  const upper = val.toUpperCase();
+  return (
+    upper === 'MY_GEMINI_API_KEY' ||
+    upper === 'YOUR_GEMINI_API_KEY' ||
+    upper === 'UNDEFINED' ||
+    upper === 'NULL'
+  );
+}
+
+export function resolveRuntimeEnv(contextOrEnv) {
+  if (!contextOrEnv || typeof contextOrEnv !== 'object') {
+    return {};
+  }
+  // If passed a Cloudflare Pages EventContext (`{ request, env, data, next }`)
+  if ('request' in contextOrEnv || ('env' in contextOrEnv && typeof contextOrEnv.env === 'object')) {
+    const directEnv = contextOrEnv.env && typeof contextOrEnv.env === 'object' ? contextOrEnv.env : {};
+    const middlewareEnv =
+      contextOrEnv.data && typeof contextOrEnv.data === 'object' && contextOrEnv.data.env && typeof contextOrEnv.data.env === 'object'
+        ? contextOrEnv.data.env
+        : {};
+    if (directEnv.GEMINI_API_KEY !== undefined) return directEnv;
+    if (middlewareEnv.GEMINI_API_KEY !== undefined) return middlewareEnv;
+    return Object.keys(directEnv).length > 0 ? directEnv : middlewareEnv;
+  }
+  return contextOrEnv;
+}
+
+export function getConfiguredGeminiKey(contextOrEnv = {}) {
+  const env = resolveRuntimeEnv(contextOrEnv);
+  const candidate = cleanEnvValue(env?.GEMINI_API_KEY) || cleanEnvValue(globalThis?.process?.env?.GEMINI_API_KEY);
+  if (isPlaceholderSecret(candidate)) {
     return null;
   }
-  return apiKey;
+  return candidate;
+}
+
+/**
+ * Resolves GEMINI_API_KEY from Cloudflare Pages `context.env.GEMINI_API_KEY`
+ * (supports plain string secrets, Secrets Store bindings exposing `.get()`,
+ * middleware-forwarded `context.data.env`, and `nodejs_compat` `process.env`).
+ * Never logs or returns the secret value on error.
+ */
+export async function resolveGeminiApiKey(contextOrEnv = {}) {
+  const env = resolveRuntimeEnv(contextOrEnv);
+  const hasExplicitKeyProp = env && typeof env === 'object' && Object.prototype.hasOwnProperty.call(env, 'GEMINI_API_KEY');
+  const rawBinding = env?.GEMINI_API_KEY;
+
+  if (typeof rawBinding === 'string') {
+    const cleaned = cleanEnvValue(rawBinding);
+    if (!isPlaceholderSecret(cleaned)) return cleaned;
+    // Respect explicit empty string override in runtime env (prevents accidental fallback during tests/config checks)
+    if (hasExplicitKeyProp) return null;
+  } else if (rawBinding && typeof rawBinding === 'object' && typeof rawBinding.get === 'function') {
+    try {
+      const resolved = cleanEnvValue(await rawBinding.get());
+      if (!isPlaceholderSecret(resolved)) return resolved;
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  const processFallback = cleanEnvValue(globalThis?.process?.env?.GEMINI_API_KEY);
+  if (!isPlaceholderSecret(processFallback)) {
+    return processFallback;
+  }
+
+  return null;
 }
 
 export function isValidConfiguredWebhookUrl(rawUrl) {
@@ -464,6 +558,13 @@ function mapGeminiHttpError(status, bodyText) {
       retryable: false,
     };
   }
+  if (status === 404) {
+    return {
+      status: 502,
+      message: msg || 'Configured Gemini model was not found. Check GEMINI_MODEL environment variable.',
+      retryable: false,
+    };
+  }
   if (status === 429 || lower.includes('resource_exhausted') || lower.includes('quota')) {
     return {
       status: 429,
@@ -493,6 +594,7 @@ function mapGeminiHttpError(status, bodyText) {
 }
 
 export async function callGeminiApi({
+  context,
   env = {},
   contents,
   systemInstruction,
@@ -500,21 +602,20 @@ export async function callGeminiApi({
   responseSchema,
   fetchImpl = fetch,
 }) {
-  const apiKey = getConfiguredGeminiKey(env);
+  const runtimeEnv = resolveRuntimeEnv(context || env);
+  const apiKey = await resolveGeminiApiKey(context || runtimeEnv);
   if (!apiKey) {
     return {
       ok: false,
       status: 503,
+      code: 'GEMINI_API_KEY_MISSING',
       error:
-        'GEMINI_API_KEY is not configured in Cloudflare Pages environment variables. Add GEMINI_API_KEY in Cloudflare Pages → Settings → Environment variables.',
+        'GEMINI_API_KEY is not configured in Cloudflare Pages environment variables. Add GEMINI_API_KEY in Cloudflare Pages → Settings → Environment variables (Production and Preview) and redeploy.',
     };
   }
 
-  const configuredModel = typeof env.GEMINI_MODEL === 'string' && env.GEMINI_MODEL.trim()
-    ? env.GEMINI_MODEL.trim()
-    : 'gemini-2.5-flash';
-
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(configuredModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const configuredModel = cleanEnvValue(runtimeEnv?.GEMINI_MODEL) || 'gemini-3.5-flash-lite';
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(configuredModel)}:generateContent`;
 
   const payload = {
     contents: [{ role: 'user', parts: [{ text: contents }] }],
@@ -534,7 +635,10 @@ export async function callGeminiApi({
     try {
       const res = await fetchImpl(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
         body: JSON.stringify(payload),
       });
 
@@ -568,7 +672,15 @@ export async function callGeminiApi({
         : '';
 
       if (!text) {
-        return { ok: false, status: 502, error: 'KiKi AI returned an empty response. Please try again.' };
+        const finishReason = candidate?.finishReason;
+        return {
+          ok: false,
+          status: 502,
+          error:
+            finishReason && finishReason !== 'STOP'
+              ? `KiKi AI could not complete the request (${finishReason}). Please rephrase and try again.`
+              : 'KiKi AI returned an empty response. Please try again.',
+        };
       }
 
       return { ok: true, status: 200, text };

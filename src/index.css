@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   :root {
@@ -16,8 +17,12 @@
   html {
     width: 100%;
     min-height: 100%;
-    background-color: #49366F;
+    background-color: #F6F3FF;
     overflow-x: hidden;
+  }
+
+  html.dark {
+    background-color: #49366F;
   }
 
   body {
@@ -26,9 +31,14 @@
     width: 100%;
     min-height: 100vh;
     font-family: var(--font-body);
+    background-color: #F6F3FF;
+    color: #241447;
+    overflow-x: hidden;
+  }
+
+  html.dark body {
     background-color: #49366F;
     color: #FFFFFF;
-    overflow-x: hidden;
   }
 
   #root {

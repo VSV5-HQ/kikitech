@@ -20,7 +20,7 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
   return (
     <aside
       aria-label="Cookie and Privacy Consent"
-      className="fixed bottom-18 sm:bottom-4 left-4 z-40 max-w-[370px] w-[calc(100vw-2rem)] bg-[#34205F]/95 backdrop-blur-md text-white rounded-[24px] px-4 py-3.5 shadow-[0_18px_40px_rgba(12,6,30,0.7)] border border-[#A06AFF]/45"
+      className="fixed bottom-24 sm:bottom-4 left-4 z-40 max-w-[370px] w-[calc(100vw-2rem)] bg-[#34205F]/95 backdrop-blur-md text-white rounded-[24px] px-4 py-3.5 shadow-[0_18px_40px_rgba(12,6,30,0.7)] border border-[#A06AFF]/45"
     >
       <div className="flex items-start gap-2.5">
         <div className="w-8 h-8 rounded-xl bg-[#8750ED] flex items-center justify-center shrink-0 mt-0.5">

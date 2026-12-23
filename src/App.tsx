@@ -14,7 +14,14 @@ import {
   toggleDocumentFavorite,
   updateUserProfileSettings,
 } from './services/firestoreService';
-import { DocumentTool, findToolById } from './utils/toolCatalog';
+import {
+  DocumentTool,
+  detectBestToolForFile,
+  findToolById,
+  getRecentToolIds,
+  getToolRunnerKind,
+  recordRecentToolId,
+} from './utils/toolCatalog';
 import {
   AppRoute,
   LegalPageId,
@@ -36,6 +43,8 @@ import {
 } from './services/analyticsService';
 import { HomePage } from './components/HomePage';
 import { ToolRunnerModal } from './components/ToolRunnerModal';
+import { ImageToolModal } from './components/ImageToolModal';
+import { AiToolModal } from './components/AiToolModal';
 import { DocumentWorkspace, WorkspaceMode } from './components/DocumentWorkspace';
 import { KikiAiDrawer } from './components/KikiAiDrawer';
 import { AccountModal } from './components/AccountModal';
@@ -79,6 +88,25 @@ export default function App() {
   const [authNotice, setAuthNotice] = useState('');
 
   const [consentStatus, setConsentStatus] = useState<CookieConsentStatus>(() => getCookieConsent());
+  const [recentToolIds, setRecentToolIds] = useState<string[]>(() => getRecentToolIds(6));
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    if (typeof window === 'undefined') return 'dark';
+    try {
+      return window.localStorage.getItem('kiki_theme') === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    try {
+      window.localStorage.setItem('kiki_theme', theme);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [theme]);
 
   const navigate = (nextRoute: AppRoute, replace = false) => {
     setRoute(nextRoute);
@@ -192,6 +220,7 @@ export default function App() {
 
   const handleOpenToolOrSuite = (tool: DocumentTool) => {
     trackActivityEvent('open_tool', { tool_id: tool.id, category: tool.category });
+    setRecentToolIds(recordRecentToolId(tool.id));
     if (tool.workspaceMode) {
       setActiveTool(null);
       setActiveSavedDoc(null);
@@ -199,6 +228,11 @@ export default function App() {
     } else {
       setActiveTool(tool);
     }
+  };
+
+  const handleUploadQuickFile = (file: File) => {
+    const suggested = detectBestToolForFile(file.name);
+    if (suggested) handleOpenToolOrSuite(suggested);
   };
 
   const handleOpenToolById = (toolId: string) => {
@@ -318,6 +352,10 @@ export default function App() {
       ) : (
         <HomePage
           user={user}
+          theme={theme}
+          onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+          recentToolIds={recentToolIds}
+          onUploadQuickFile={handleUploadQuickFile}
           onOpenTool={handleOpenToolOrSuite}
           onOpenToolSeoPage={(toolId) => navigate({ kind: 'tool', toolId })}
           onOpenLegalPage={(p) => navigate({ kind: 'legal', page: p })}
@@ -330,29 +368,72 @@ export default function App() {
         />
       )}
 
-      <ToolRunnerModal
-        tool={activeTool}
-        onClose={() => setActiveTool(null)}
-        onAskKiki={(_prompt, ctx) => {
-          if (ctx) setAiDocContext(ctx);
-          setAiOpen(true);
-        }}
-        onRecordHistory={async (entry) => {
-          trackActivityEvent('process_document', {
-            tool_id: entry.toolId,
-            status: entry.status,
-          });
-          if (user) {
-            try {
-              await logProcessingHistory(user.uid, entry);
-              const hist = await loadProcessingHistory(user.uid);
-              setHistory(hist);
-            } catch (err) {
-              console.warn('[FIRESTORE_HISTORY_LOG_FAILED]', err);
+      {activeTool && getToolRunnerKind(activeTool) === 'image' ? (
+        <ImageToolModal
+          tool={activeTool}
+          onClose={() => setActiveTool(null)}
+          onAskKiki={(_prompt) => setAiOpen(true)}
+          onRecordHistory={async (entry) => {
+            trackActivityEvent('process_document', {
+              tool_id: entry.toolId,
+              status: entry.status,
+            });
+            if (user) {
+              try {
+                await logProcessingHistory(user.uid, entry);
+                const hist = await loadProcessingHistory(user.uid);
+                setHistory(hist);
+              } catch (err) {
+                console.warn('[FIRESTORE_HISTORY_LOG_FAILED]', err);
+              }
             }
-          }
-        }}
-      />
+          }}
+        />
+      ) : activeTool && getToolRunnerKind(activeTool) === 'ai' ? (
+        <AiToolModal
+          tool={activeTool}
+          onClose={() => setActiveTool(null)}
+          onRecordHistory={async (entry) => {
+            trackActivityEvent('process_document', {
+              tool_id: entry.toolId,
+              status: entry.status,
+            });
+            if (user) {
+              try {
+                await logProcessingHistory(user.uid, entry);
+                const hist = await loadProcessingHistory(user.uid);
+                setHistory(hist);
+              } catch (err) {
+                console.warn('[FIRESTORE_HISTORY_LOG_FAILED]', err);
+              }
+            }
+          }}
+        />
+      ) : (
+        <ToolRunnerModal
+          tool={activeTool}
+          onClose={() => setActiveTool(null)}
+          onAskKiki={(_prompt, ctx) => {
+            if (ctx) setAiDocContext(ctx);
+            setAiOpen(true);
+          }}
+          onRecordHistory={async (entry) => {
+            trackActivityEvent('process_document', {
+              tool_id: entry.toolId,
+              status: entry.status,
+            });
+            if (user) {
+              try {
+                await logProcessingHistory(user.uid, entry);
+                const hist = await loadProcessingHistory(user.uid);
+                setHistory(hist);
+              } catch (err) {
+                console.warn('[FIRESTORE_HISTORY_LOG_FAILED]', err);
+              }
+            }
+          }}
+        />
+      )}
 
       <AccountModal
         isOpen={accountOpen}

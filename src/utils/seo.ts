@@ -21,6 +21,12 @@ export const FEATURED_SEO_TOOL_IDS = [
   'images-to-pdf',
   'add-signatures',
   'redact-pdf',
+  'compress-image',
+  'remove-background',
+  'resize-image',
+  'image-upscaler',
+  'ai-pdf-chat',
+  'ai-summarizer',
 ] as const;
 
 export const LEGAL_PAGE_META: Record<
@@ -151,6 +157,38 @@ export function getSeoMetadataForRoute(route: AppRoute, origin: string): SeoMeta
               position: idx + 1,
               text,
             })),
+          },
+          {
+            '@type': 'BreadcrumbList',
+            itemListElement: [
+              { '@type': 'ListItem', position: 1, name: 'KiKi Tech Home', item: `${baseOrigin}/` },
+              { '@type': 'ListItem', position: 2, name: cat.title, item: `${baseOrigin}/#tools-section` },
+              { '@type': 'ListItem', position: 3, name: tool.name, item: canonicalUrl },
+            ],
+          },
+          {
+            '@type': 'FAQPage',
+            mainEntity: [
+              {
+                '@type': 'Question',
+                name: `Does ${tool.name} process files privately?`,
+                acceptedAnswer: {
+                  '@type': 'Answer',
+                  text:
+                    tool.processingMode === 'server-ai'
+                      ? `${tool.name} parses your file locally first and sends only the extracted text or prompt you submit to the KiKi AI server endpoint.`
+                      : `${tool.name} processes ${tool.accepts} files directly inside your browser memory so your files stay on your device.`,
+                },
+              },
+              {
+                '@type': 'Question',
+                name: `What formats does ${tool.name} support?`,
+                acceptedAnswer: {
+                  '@type': 'Answer',
+                  text: `Input: ${tool.accepts}. Output: ${tool.outputFormat}.`,
+                },
+              },
+            ],
           },
         ],
       },

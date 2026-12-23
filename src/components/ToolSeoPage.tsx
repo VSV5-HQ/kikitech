@@ -26,10 +26,13 @@ export const ToolSeoPage: React.FC<ToolSeoPageProps> = ({
     (t) => !t.workspaceMode && t.id !== tool.id && (t.category === tool.category || FEATURED_SEO_TOOL_IDS.includes(t.id as typeof FEATURED_SEO_TOOL_IDS[number])),
   ).slice(0, 6);
 
+  const isAiTool = tool.processingMode === 'server-ai';
   const faqs = [
     {
       q: `Are my files uploaded to a public server when using ${tool.name}?`,
-      a: `By default, ${tool.name} processes your ${tool.accepts} files directly inside your browser memory. If you optionally click the cloud checksum verification link, only that inspection runs in volatile server memory and is immediately cleared.`,
+      a: isAiTool
+        ? `${tool.name} parses files locally inside your browser first, then sends only the extracted text or prompt you submit to the KiKi AI server endpoint.`
+        : `By default, ${tool.name} processes your ${tool.accepts} files directly inside your browser memory so your files remain on your device.`,
     },
     {
       q: `What file formats does ${tool.name} accept and produce?`,
@@ -42,27 +45,34 @@ export const ToolSeoPage: React.FC<ToolSeoPageProps> = ({
   ];
 
   return (
-    <div className="w-full min-h-screen bg-[#49366F] text-white overflow-x-hidden">
+    <div className="w-full min-h-screen bg-[#F6F3FF] dark:bg-[#49366F] text-[#241447] dark:text-white overflow-x-hidden">
       <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-8 py-6 sm:py-10 space-y-10">
         {/* Top Breadcrumb Bar */}
         <header className="flex flex-wrap items-center justify-between gap-4">
-          <button
-            type="button"
-            onClick={onNavigateHome}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#34205F] hover:bg-[#8750ED] text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Back to KiKi Tech Home</span>
-          </button>
-          <span className="text-xs font-medium text-[#DCC9FF]">{category.title}</span>
+          <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
+            <button
+              type="button"
+              onClick={onNavigateHome}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white dark:bg-[#34205F] hover:bg-[#EDE6FF] dark:hover:bg-[#8750ED] text-[#241447] dark:text-white font-semibold border border-[#8750ED]/20 dark:border-transparent transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>KiKi Tech</span>
+            </button>
+            <span className="text-[#5B4586] dark:text-[#DCC9FF]">/</span>
+            <span className="text-[#5B4586] dark:text-[#DCC9FF]">{category.title}</span>
+            <span className="text-[#5B4586] dark:text-[#DCC9FF]">/</span>
+            <span className="font-semibold">{tool.name}</span>
+          </nav>
         </header>
 
         {/* Main Tool SEO Hero */}
-        <section className="bg-gradient-to-br from-[#8750ED] to-[#9B64FA] rounded-[36px] p-7 sm:p-12 shadow-[0_24px_60px_rgba(24,10,56,0.45)] grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        <section className="bg-gradient-to-br from-[#8750ED] to-[#9B64FA] text-white rounded-[36px] p-7 sm:p-12 shadow-[0_24px_60px_rgba(24,10,56,0.3)] dark:shadow-[0_24px_60px_rgba(24,10,56,0.45)] grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           <div className="lg:col-span-8 space-y-5">
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#34205F]/65 text-xs font-semibold text-[#F0E6FF]">
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#34205F]/75 text-xs font-semibold text-[#F0E6FF]">
               <ShieldCheck className="w-4 h-4 text-emerald-300" />
-              <span>Browser-Powered · {tool.accepts} → {tool.outputFormat}</span>
+              <span>
+                {isAiTool ? 'KiKi AI Server' : 'Browser-Powered'} · {tool.accepts} → {tool.outputFormat}
+              </span>
             </div>
 
             <h1 className="font-display font-bold text-3xl sm:text-5xl leading-tight">
@@ -101,7 +111,7 @@ export const ToolSeoPage: React.FC<ToolSeoPageProps> = ({
         </section>
 
         {/* How It Works Step-by-Step */}
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 text-white">
           <div className="lg:col-span-7 bg-[#34205F] rounded-[32px] p-7 sm:p-9 shadow-xl space-y-5">
             <h2 className="font-display font-bold text-2xl">
               How to Use {tool.name} in 5 Simple Steps
@@ -135,8 +145,8 @@ export const ToolSeoPage: React.FC<ToolSeoPageProps> = ({
         </section>
 
         {/* Related Tools Directory for SEO Internal Linking */}
-        <section className="bg-[#8750ED] rounded-[34px] p-7 sm:p-9 shadow-xl space-y-5">
-          <h2 className="font-display font-bold text-2xl">More Popular KiKi PDF Tools</h2>
+        <section className="bg-[#8750ED] text-white rounded-[34px] p-7 sm:p-9 shadow-xl space-y-5">
+          <h2 className="font-display font-bold text-2xl">More Popular KiKi Tools</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {relatedTools.map((rel) => (
               <a
@@ -178,13 +188,13 @@ export const ToolSeoPage: React.FC<ToolSeoPageProps> = ({
         </section>
 
         {/* Footer */}
-        <footer className="pt-6 border-t border-white/15 flex flex-wrap items-center justify-between gap-4 text-xs text-[#DCC9FF]">
-          <div>© {new Date().getFullYear()} KiKi Tech · Your Documents, Made Magical!</div>
+        <footer className="pt-6 border-t border-[#8750ED]/20 dark:border-white/15 flex flex-wrap items-center justify-between gap-4 text-xs text-[#5B4586] dark:text-[#DCC9FF]">
+          <div>© {new Date().getFullYear()} KiKi Tech · Everything You Need. One Smart Workspace.</div>
           <div className="flex flex-wrap items-center gap-4">
-            <a href="/privacy" onClick={(e) => { e.preventDefault(); onNavigateLegal('privacy'); }} className="hover:text-white">Privacy Policy</a>
-            <a href="/terms" onClick={(e) => { e.preventDefault(); onNavigateLegal('terms'); }} className="hover:text-white">Terms of Service</a>
-            <a href="/data-retention" onClick={(e) => { e.preventDefault(); onNavigateLegal('data-retention'); }} className="hover:text-white">Data Retention</a>
-            <a href="/contact" onClick={(e) => { e.preventDefault(); onNavigateLegal('contact'); }} className="hover:text-white">Contact Us</a>
+            <a href="/privacy" onClick={(e) => { e.preventDefault(); onNavigateLegal('privacy'); }} className="hover:text-[#241447] dark:hover:text-white">Privacy Policy</a>
+            <a href="/terms" onClick={(e) => { e.preventDefault(); onNavigateLegal('terms'); }} className="hover:text-[#241447] dark:hover:text-white">Terms of Service</a>
+            <a href="/data-retention" onClick={(e) => { e.preventDefault(); onNavigateLegal('data-retention'); }} className="hover:text-[#241447] dark:hover:text-white">Data Retention</a>
+            <a href="/contact" onClick={(e) => { e.preventDefault(); onNavigateLegal('contact'); }} className="hover:text-[#241447] dark:hover:text-white">Contact Us</a>
           </div>
         </footer>
       </div>

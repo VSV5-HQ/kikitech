@@ -10,24 +10,33 @@ export const ALLOWED_UPLOAD_EXTENSIONS = new Set([
   '.png',
   '.jpg',
   '.jpeg',
+  '.webp',
+  '.gif',
+  '.svg',
+  '.html',
+  '.htm',
   '.txt',
   '.csv',
   '.md',
   '.json',
 ]);
 
-export const TEXT_UPLOAD_EXTENSIONS = new Set(['.txt', '.csv', '.md', '.json']);
+export const TEXT_UPLOAD_EXTENSIONS = new Set(['.txt', '.csv', '.md', '.json', '.html', '.htm', '.svg']);
 
 export const VALID_TOOL_IDS = [
   'merge-pdf', 'split-pdf', 'reorder-pages', 'delete-pages', 'extract-pages', 'rotate-pdf', 'organize-pdf',
   'pdf-to-word', 'pdf-to-excel', 'pdf-to-powerpoint', 'pdf-to-jpg', 'pdf-to-png', 'pdf-to-txt',
-  'word-to-pdf', 'excel-to-pdf', 'powerpoint-to-pdf', 'images-to-pdf',
+  'word-to-pdf', 'excel-to-pdf', 'powerpoint-to-pdf', 'images-to-pdf', 'html-to-pdf', 'pdf-to-markdown',
   'edit-pdf', 'add-text', 'add-images', 'highlight', 'underline', 'add-comments', 'draw',
   'add-shapes', 'add-links', 'add-signatures', 'add-watermarks', 'add-page-numbers',
   'protect-pdf', 'unlock-pdf', 'redact-pdf', 'flatten-pdf', 'manage-metadata',
   'compress-pdf', 'repair-pdf', 'ocr-pdf', 'optimize-pdf',
   'compare-pdf', 'crop-pdf', 'rotate-pages', 'pdf-to-pdfa',
   'word-editor', 'excel-editor', 'powerpoint-editor',
+  'compress-image', 'resize-image', 'crop-image', 'photo-editor', 'rotate-image', 'watermark-image',
+  'meme-generator', 'blur-face', 'convert-to-jpg', 'png-to-jpg', 'jpg-to-png', 'webp-to-jpg',
+  'jpg-to-webp', 'gif-convert', 'svg-to-png', 'remove-background', 'image-upscaler', 'image-enhancer',
+  'ai-pdf-chat', 'ai-summarizer', 'ai-translator', 'ai-writer', 'ai-grammar', 'ai-qa',
 ] as const;
 
 export type FileValidationResult =
@@ -175,13 +184,18 @@ const VALID_WRITE_ACTIONS = new Set([
   'summarize',
   'explain',
   'generate',
+  'qa',
 ]);
 
+export type SummaryMode = 'short' | 'detailed' | 'key_points' | 'conclusions';
+const VALID_SUMMARY_MODES = new Set<SummaryMode>(['short', 'detailed', 'key_points', 'conclusions']);
+
 export interface WritePayloadValidation {
-  action: 'grammar' | 'rewrite' | 'improve' | 'translate' | 'summarize' | 'explain' | 'generate';
+  action: 'grammar' | 'rewrite' | 'improve' | 'translate' | 'summarize' | 'explain' | 'generate' | 'qa';
   text: string;
   targetLanguage: string;
   instructions: string;
+  summaryMode: SummaryMode;
 }
 
 export function validateAiWritePayload(
@@ -193,8 +207,10 @@ export function validateAiWritePayload(
   const raw = body as Record<string, unknown>;
   const rawAction = typeof raw.action === 'string' ? raw.action : 'improve';
   const action = (VALID_WRITE_ACTIONS.has(rawAction) ? rawAction : 'improve') as WritePayloadValidation['action'];
-  const text = typeof raw.text === 'string' ? raw.text.slice(0, 20000) : '';
+  const text = typeof raw.text === 'string' ? raw.text.slice(0, 24000) : '';
   const instructions = typeof raw.instructions === 'string' ? raw.instructions.slice(0, 2000) : '';
+  const rawSummaryMode = typeof raw.summaryMode === 'string' ? (raw.summaryMode as SummaryMode) : 'key_points';
+  const summaryMode: SummaryMode = VALID_SUMMARY_MODES.has(rawSummaryMode) ? rawSummaryMode : 'key_points';
   const targetLanguage =
     typeof raw.targetLanguage === 'string' && raw.targetLanguage.trim()
       ? raw.targetLanguage.trim().replace(/[^\w\s-]/g, '').slice(0, 40)
@@ -211,9 +227,13 @@ export function validateAiWritePayload(
     return { ok: false, error: 'Please provide a document title or instructions for KiKi to draft.' };
   }
 
+  if (action === 'qa' && !instructions.trim()) {
+    return { ok: false, error: 'Please enter a question about your document.' };
+  }
+
   return {
     ok: true,
-    data: { action, text, targetLanguage, instructions },
+    data: { action, text, targetLanguage, instructions, summaryMode },
   };
 }
 

@@ -39,6 +39,10 @@ Configure in **Cloudflare Pages → Settings → Environment variables** (both *
 
 *Security check:* Never prefix `GEMINI_API_KEY` or `CONTACT_WEBHOOK_URL` with `VITE_`. Vite embeds `VITE_*` variables into browser JS bundles.
 
+*Troubleshooting `GEMINI_API_KEY` on Cloudflare Pages:*
+- Both **Production** and **Preview** environments in Cloudflare Pages have independent variable sets—add `GEMINI_API_KEY` to **both** if testing preview URLs (`*.pages.dev`), then **trigger a new deployment** so Cloudflare binds the runtime secret to Pages Functions.
+- Functions read `context.env.GEMINI_API_KEY` directly (supporting standard secrets, Cloudflare Secrets Store bindings with `.get()`, and middleware-forwarded `context.data.env`) and check `GET /api/health` (`"aiConfigured": true|false`) without ever returning or logging the secret value.
+
 ---
 
 ## 3. Firebase Production Configuration Steps (Fixes `auth/unauthorized-domain`)

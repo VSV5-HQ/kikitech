@@ -24,10 +24,12 @@ import {
   applyAnnotationsAndRedactionsToPdf,
   compareTwoPdfs,
   compressOrOptimizePdf,
+  convertHtmlFileToPdfBlob,
   convertImagesToPdfBlob,
   convertOfficeFileToPdf,
   convertPdfToExcelBlob,
   convertPdfToImageArchive,
+  convertPdfToMarkdownBlob,
   convertPdfToPdfA,
   convertPdfToPowerpointBlob,
   convertPdfToTxtBlob,
@@ -247,6 +249,11 @@ export const ToolRunnerModal: React.FC<ToolRunnerModalProps> = ({
       setFiles([new File([blob], 'KiKi_Sample_Deck.pptx', { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' })]);
       return;
     }
+    if (tool.id === 'html-to-pdf') {
+      const htmlSample = `<!doctype html><html><body><h1>KiKi Tech HTML Sample</h1><p>This sample HTML file converts cleanly into a formatted PDF right inside your browser.</p><ul><li>Preserves headings and paragraphs</li><li>100% client-side conversion</li></ul></body></html>`;
+      setFiles([new File([htmlSample], 'KiKi_Sample_Page.html', { type: 'text/html' })]);
+      return;
+    }
     if (tool.id === 'merge-pdf' || tool.id === 'compare-pdf') {
       const [f1, f2] = await Promise.all([createSamplePdfFile('primary'), createSamplePdfFile('secondary')]);
       setFiles([f1, f2]);
@@ -406,6 +413,16 @@ export const ToolRunnerModal: React.FC<ToolRunnerModalProps> = ({
         case 'pdf-to-txt': {
           outBlob = await convertPdfToTxtBlob(primary, true);
           outName = `${baseName}.txt`;
+          break;
+        }
+        case 'pdf-to-markdown': {
+          outBlob = await convertPdfToMarkdownBlob(primary);
+          outName = `${baseName}.md`;
+          break;
+        }
+        case 'html-to-pdf': {
+          outBlob = await convertHtmlFileToPdfBlob(primary);
+          outName = `${baseName}.pdf`;
           break;
         }
         case 'word-to-pdf': {

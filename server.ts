@@ -332,17 +332,24 @@ app.post(
         res.status(400).json({ error: check.error });
         return;
       }
-      const { action, text, targetLanguage, instructions } = check.data;
+      const { action, text, targetLanguage, instructions, summaryMode } = check.data;
 
       const ai = getGeminiClient();
+      const summaryPrompts: Record<string, string> = {
+        short: 'Write a crisp 2-3 sentence executive summary capturing only the core message.',
+        detailed: 'Write a thorough, well-structured detailed summary with section headings covering all major ideas, evidence, and context.',
+        key_points: 'Extract the most important key points as a clean, easy-to-scan bulleted list.',
+        conclusions: 'Identify the main conclusions, decisions, implications, and recommended next steps clearly.',
+      };
       const promptMap: Record<string, string> = {
         grammar: 'Correct all spelling, grammar, and punctuation errors while preserving the original meaning and structure. Return only the corrected text.',
         rewrite: 'Rewrite this text so it is clearer, smoother, and better structured while keeping the core message. Return only the rewritten text.',
         improve: 'Polish and elevate this writing for professional clarity, flow, and readability. Return only the improved text.',
         translate: `Translate this text accurately and naturally into ${targetLanguage}. Return only the translated text.`,
-        summarize: 'Provide a concise, well-organized summary with key takeaways as clear bullet points.',
+        summarize: summaryPrompts[summaryMode] || summaryPrompts.key_points,
         explain: 'Explain this passage in simple, easy-to-understand everyday language.',
         generate: `Draft a clean, well-structured professional document based on these instructions: ${instructions || text}. Use clear headings and paragraphs.`,
+        qa: `Answer the following question accurately using only the provided document text. If the answer is not in the document, say so clearly.\n\nQuestion: ${instructions}`,
       };
 
       const taskInstruction = promptMap[action] || promptMap.improve;

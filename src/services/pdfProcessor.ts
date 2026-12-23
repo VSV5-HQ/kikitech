@@ -22,6 +22,7 @@ import {
   importPptxFile,
   importSpreadsheetFile,
 } from './officeProcessor';
+import { pagesTextToMarkdown, stripHtmlToBlocks } from '../utils/imageHelpers';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -993,4 +994,18 @@ export async function convertPdfToPdfA(
   return new Blob([new Uint8Array(await doc.save({ useObjectStreams: false }))], {
     type: 'application/pdf',
   });
+}
+
+export async function convertPdfToMarkdownBlob(file: File): Promise<Blob> {
+  const buf = new Uint8Array(await file.arrayBuffer());
+  const pages = await extractPdfPagesText(buf);
+  const md = pagesTextToMarkdown(file.name, pages);
+  return new Blob([md], { type: 'text/markdown;charset=utf-8' });
+}
+
+export async function convertHtmlFileToPdfBlob(file: File): Promise<Blob> {
+  const rawHtml = await file.text();
+  const blocks = stripHtmlToBlocks(rawHtml);
+  const safeHtml = blocks.map((b) => `<p>${b.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>`).join('\n');
+  return exportHtmlToPdfBlob(safeHtml || '<p>(Empty HTML document)</p>', file.name.replace(/\.(html?|txt)$/i, ''));
 }

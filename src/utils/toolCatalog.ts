@@ -5,7 +5,11 @@ export type ToolCategory =
   | 'security'
   | 'optimization'
   | 'additional'
-  | 'workspace';
+  | 'workspace'
+  | 'image'
+  | 'ai';
+
+export type ToolSuiteGroup = 'all' | 'pdf' | 'image' | 'ai' | 'workspace';
 
 export interface DocumentTool {
   id: string;
@@ -17,39 +21,82 @@ export interface DocumentTool {
   outputFormat: string;
   keywords: string[];
   workspaceMode?: 'word' | 'excel' | 'powerpoint';
+  runnerKind?: 'pdf' | 'image' | 'ai' | 'workspace';
+  processingMode?: 'local' | 'server-ai';
+  subGroup?: string;
   steps: [string, string, string, string, string];
 }
 
-export const CATEGORY_LABELS: Record<ToolCategory, { title: string; subtitle: string }> = {
+export const POPULAR_TOOL_IDS = [
+  'merge-pdf',
+  'compress-pdf',
+  'pdf-to-word',
+  'images-to-pdf',
+  'edit-pdf',
+  'add-signatures',
+  'compress-image',
+  'remove-background',
+] as const;
+
+export const CATEGORY_LABELS: Record<ToolCategory, { title: string; subtitle: string; group: Exclude<ToolSuiteGroup, 'all'> }> = {
   organizer: {
-    title: 'PDF Organizer',
+    title: 'Organize PDF',
     subtitle: 'Combine, split, rearrange, rotate, and tidy PDF pages in seconds.',
+    group: 'pdf',
   },
   converter: {
-    title: 'PDF Converter',
-    subtitle: 'Convert between PDF, Word, Excel, PowerPoint, images, and text cleanly.',
+    title: 'Convert PDF',
+    subtitle: 'Convert between PDF, Word, Excel, PowerPoint, HTML, Markdown, images, and text cleanly.',
+    group: 'pdf',
   },
   editor: {
-    title: 'PDF Editor',
+    title: 'Edit PDF',
     subtitle: 'Add text, images, highlights, drawings, links, signatures, and watermarks.',
+    group: 'pdf',
   },
   security: {
-    title: 'PDF Security',
+    title: 'Security & Privacy',
     subtitle: 'Protect, unlock, redact sensitive text, flatten forms, and edit metadata.',
+    group: 'pdf',
   },
   optimization: {
-    title: 'PDF Optimization',
+    title: 'Optimize & OCR',
     subtitle: 'Shrink file sizes, repair damaged PDFs, and run OCR on scanned pages.',
+    group: 'pdf',
   },
   additional: {
-    title: 'Additional Tools',
+    title: 'Compare & Archive',
     subtitle: 'Compare two PDFs side by side, crop margins, or archive to PDF/A.',
+    group: 'pdf',
+  },
+  image: {
+    title: 'Image Tools',
+    subtitle: 'Compress, resize, crop, edit, convert, blur faces, remove backgrounds, and upscale images in batches.',
+    group: 'image',
+  },
+  ai: {
+    title: 'AI Productivity',
+    subtitle: 'Chat with PDFs, summarize, translate, check grammar, draft documents, and run Q&A via KiKi AI.',
+    group: 'ai',
   },
   workspace: {
     title: 'Document Suites',
     subtitle: 'Create and edit Word, Excel, and PowerPoint files right in your browser.',
+    group: 'workspace',
   },
 };
+
+export function getToolRunnerKind(tool: DocumentTool): 'pdf' | 'image' | 'ai' | 'workspace' {
+  if (tool.workspaceMode) return 'workspace';
+  if (tool.runnerKind) return tool.runnerKind;
+  if (tool.category === 'image') return 'image';
+  if (tool.category === 'ai') return 'ai';
+  return 'pdf';
+}
+
+export function getToolGroup(category: ToolCategory): Exclude<ToolSuiteGroup, 'all'> {
+  return CATEGORY_LABELS[category].group;
+}
 
 function makePdfSteps(toolName: string, settingHint: string, actionLabel: string): [string, string, string, string, string] {
   return [
@@ -236,6 +283,26 @@ export const DOCUMENT_TOOLS: DocumentTool[] = [
     outputFormat: 'PDF',
     keywords: ['images to pdf', 'jpg to pdf', 'png to pdf', 'photos'],
     steps: makePdfSteps('Images to PDF', 'Upload one or more JPG/PNG images and pick page fit mode.', 'Create PDF from Images'),
+  },
+  {
+    id: 'html-to-pdf',
+    name: 'HTML to PDF',
+    category: 'converter',
+    shortDesc: 'Convert HTML files or pasted web markup into a clean PDF document.',
+    accepts: '.html,.htm,.txt',
+    outputFormat: 'PDF',
+    keywords: ['html to pdf', 'webpage to pdf', 'markup', 'code to pdf'],
+    steps: makePdfSteps('HTML to PDF', 'Upload an .html file or inspect the parsed text blocks before export.', 'Convert HTML to PDF'),
+  },
+  {
+    id: 'pdf-to-markdown',
+    name: 'PDF to Markdown',
+    category: 'converter',
+    shortDesc: 'Extract structured headings and text from PDFs into clean Markdown (.md).',
+    accepts: '.pdf',
+    outputFormat: 'MD',
+    keywords: ['pdf to markdown', 'md', 'docs', 'notion', 'notes'],
+    steps: makePdfSteps('PDF to Markdown', 'Upload a PDF to convert pages into formatted Markdown sections.', 'Export Markdown'),
   },
 
   // PDF Editor
@@ -531,7 +598,505 @@ export const DOCUMENT_TOOLS: DocumentTool[] = [
     keywords: ['powerpoint', 'pptx', 'slides', 'deck', 'presentation'],
     steps: makePdfSteps('PowerPoint Presentation Editor', 'Add, edit, or reorder slides and customize slide colors or images.', 'Export PPTX / PDF'),
   },
+
+  // Image Tools — Optimize
+  {
+    id: 'compress-image',
+    name: 'Compress Image',
+    category: 'image',
+    runnerKind: 'image',
+    subGroup: 'Optimize',
+    shortDesc: 'Reduce JPG, PNG, and WEBP image file sizes locally with quality control.',
+    accepts: '.jpg,.jpeg,.png,.webp',
+    multiple: true,
+    outputFormat: 'JPG / WEBP / ZIP',
+    keywords: ['compress image', 'shrink photo', 'optimize image', 'reduce size', 'batch'],
+    steps: [
+      'Open "Compress Image" and drop one or multiple images.',
+      'Select your desired quality slider (e.g. 75% for great balance).',
+      'Choose whether to keep format or output modern WEBP/JPG.',
+      'Click "Process Images" to compress everything in your browser.',
+      'Download images individually or grab the full ZIP bundle.',
+    ],
+  },
+  {
+    id: 'resize-image',
+    name: 'Resize Image',
+    category: 'image',
+    runnerKind: 'image',
+    subGroup: 'Optimize',
+    shortDesc: 'Resize images by exact pixels or percentage with aspect-ratio lock.',
+    accepts: '.jpg,.jpeg,.png,.webp,.gif',
+    multiple: true,
+    outputFormat: 'PNG / JPG / ZIP',
+    keywords: ['resize image', 'scale', 'dimensions', 'width', 'height', 'percentage'],
+    steps: [
+      'Open "Resize Image" and upload one or more images.',
+      'Pick pixel dimensions or percentage scaling.',
+      'Keep "Lock Aspect Ratio" checked to avoid stretching.',
+      'Click "Process Images" to resize cleanly.',
+      'Download your resized images or ZIP archive.',
+    ],
+  },
+
+  // Image Tools — Edit
+  {
+    id: 'crop-image',
+    name: 'Crop Image',
+    category: 'image',
+    runnerKind: 'image',
+    subGroup: 'Edit',
+    shortDesc: 'Trim images cleanly using exact percentages or preset aspect ratios.',
+    accepts: '.jpg,.jpeg,.png,.webp',
+    outputFormat: 'PNG / JPG',
+    keywords: ['crop image', 'trim', 'cut photo', 'aspect ratio', 'square', '16:9'],
+    steps: [
+      'Open "Crop Image" and upload your photo.',
+      'Choose an aspect ratio preset (Free, 1:1, 16:9, 4:3) or adjust crop sliders.',
+      'Preview the exact framed area live.',
+      'Click "Process Images" to export the cropped cutout.',
+      'Download your freshly cropped image.',
+    ],
+  },
+  {
+    id: 'photo-editor',
+    name: 'Photo Editor',
+    category: 'image',
+    runnerKind: 'image',
+    subGroup: 'Edit',
+    shortDesc: 'Adjust brightness, contrast, saturation, warmth, grayscale, and sharpness live.',
+    accepts: '.jpg,.jpeg,.png,.webp',
+    outputFormat: 'PNG / JPG',
+    keywords: ['photo editor', 'filter', 'brightness', 'contrast', 'saturation', 'grayscale'],
+    steps: [
+      'Open "Photo Editor" and load an image.',
+      'Tune brightness, contrast, saturation, blur, or preset filters.',
+      'Compare your live preview before exporting.',
+      'Click "Process Images" to apply your adjustments.',
+      'Download your edited photo.',
+    ],
+  },
+  {
+    id: 'rotate-image',
+    name: 'Rotate & Flip Image',
+    category: 'image',
+    runnerKind: 'image',
+    subGroup: 'Edit',
+    shortDesc: 'Rotate photos 90°, 180°, or 270° and mirror horizontally or vertically.',
+    accepts: '.jpg,.jpeg,.png,.webp',
+    multiple: true,
+    outputFormat: 'PNG / JPG / ZIP',
+    keywords: ['rotate image', 'flip', 'mirror', 'turn photo', 'orientation'],
+    steps: [
+      'Open "Rotate & Flip Image" and add one or more images.',
+      'Pick a rotation angle (90°, 180°, 270°) or flip toggles.',
+      'Check the live orientation preview.',
+      'Click "Process Images" to save rotated copies.',
+      'Download individually or as a ZIP file.',
+    ],
+  },
+  {
+    id: 'watermark-image',
+    name: 'Watermark Image',
+    category: 'image',
+    runnerKind: 'image',
+    subGroup: 'Edit',
+    shortDesc: 'Stamp custom text watermarks across photos in batches with opacity control.',
+    accepts: '.jpg,.jpeg,.png,.webp',
+    multiple: true,
+    outputFormat: 'PNG / JPG / ZIP',
+    keywords: ['watermark image', 'logo', 'copyright', 'stamp photo', 'brand'],
+    steps: [
+      'Open "Watermark Image" and upload photos.',
+      'Enter watermark text, color, position, and opacity.',
+      'Inspect the live preview on your photo.',
+      'Click "Process Images" to stamp every file locally.',
+      'Download watermarked files or ZIP bundle.',
+    ],
+  },
+  {
+    id: 'meme-generator',
+    name: 'Meme Generator',
+    category: 'image',
+    runnerKind: 'image',
+    subGroup: 'Edit',
+    shortDesc: 'Add crisp top and bottom captions with outlined typography in seconds.',
+    accepts: '.jpg,.jpeg,.png,.webp',
+    outputFormat: 'PNG',
+    keywords: ['meme generator', 'caption', 'top text', 'bottom text', 'funny'],
+    steps: [
+      'Open "Meme Generator" and drop a template photo.',
+      'Enter your top and bottom caption text.',
+      'Adjust font size and text color.',
+      'Click "Process Images" to render your high-res PNG meme.',
+      'Download and share instantly.',
+    ],
+  },
+  {
+    id: 'blur-face',
+    name: 'Blur Face & Privacy',
+    category: 'image',
+    runnerKind: 'image',
+    subGroup: 'Edit',
+    shortDesc: 'Click or drag privacy blur/pixelate regions (plus auto face detect where supported).',
+    accepts: '.jpg,.jpeg,.png,.webp',
+    outputFormat: 'PNG / JPG',
+    keywords: ['blur face', 'pixelate', 'privacy', 'censor', 'hide face', 'anonymous'],
+    steps: [
+      'Open "Blur Face & Privacy" and upload a photo.',
+      'Click directly on faces or sensitive info to place blur/pixelate boxes (or click Auto-Detect).',
+      'Adjust blur intensity to suit your privacy needs.',
+      'Click "Process Images" to permanently bake the blur into pixels.',
+      'Download your anonymized image.',
+    ],
+  },
+
+  // Image Tools — Convert
+  {
+    id: 'convert-to-jpg',
+    name: 'Convert to JPG',
+    category: 'image',
+    runnerKind: 'image',
+    subGroup: 'Convert',
+    shortDesc: 'Batch convert PNG, WEBP, GIF, and SVG images into universal JPG files.',
+    accepts: '.png,.webp,.gif,.svg,.jpeg,.jpg',
+    multiple: true,
+    outputFormat: 'JPG / ZIP',
+    keywords: ['convert to jpg', 'jpeg converter', 'image converter', 'batch convert'],
+    steps: [
+      'Open "Convert to JPG" and upload one or multiple images.',
+      'Choose JPG quality and background fill for transparent images.',
+      'Review the output file list.',
+      'Click "Process Images" to convert locally.',
+      'Download individual JPGs or the ZIP bundle.',
+    ],
+  },
+  {
+    id: 'png-to-jpg',
+    name: 'PNG to JPG',
+    category: 'image',
+    runnerKind: 'image',
+    subGroup: 'Convert',
+    shortDesc: 'Turn heavy PNG graphics into lightweight JPG photos with custom fill color.',
+    accepts: '.png',
+    multiple: true,
+    outputFormat: 'JPG / ZIP',
+    keywords: ['png to jpg', 'png converter', 'smaller photo'],
+    steps: [
+      'Open "PNG to JPG" and select your PNG files.',
+      'Choose compression quality and matte background color.',
+      'Click "Process Images" to convert immediately.',
+      'Verify the file size savings.',
+      'Download your JPG files or ZIP archive.',
+    ],
+  },
+  {
+    id: 'jpg-to-png',
+    name: 'JPG to PNG',
+    category: 'image',
+    runnerKind: 'image',
+    subGroup: 'Convert',
+    shortDesc: 'Convert JPG photographs into lossless PNG format for editing and web graphics.',
+    accepts: '.jpg,.jpeg',
+    multiple: true,
+    outputFormat: 'PNG / ZIP',
+    keywords: ['jpg to png', 'jpeg to png', 'lossless'],
+    steps: [
+      'Open "JPG to PNG" and upload your JPG images.',
+      'Verify the files queued for conversion.',
+      'Click "Process Images" to encode lossless PNG files.',
+      'Inspect the preview output.',
+      'Download individual PNGs or the ZIP bundle.',
+    ],
+  },
+  {
+    id: 'webp-to-jpg',
+    name: 'WEBP to JPG',
+    category: 'image',
+    runnerKind: 'image',
+    subGroup: 'Convert',
+    shortDesc: 'Convert modern WEBP web images into widely compatible JPG files.',
+    accepts: '.webp',
+    multiple: true,
+    outputFormat: 'JPG / ZIP',
+    keywords: ['webp to jpg', 'webp converter', 'convert webp'],
+    steps: [
+      'Open "WEBP to JPG" and drop your .webp files.',
+      'Set your preferred JPG quality.',
+      'Click "Process Images" to decode and re-encode locally.',
+      'Preview the converted JPG.',
+      'Download individually or as a ZIP.',
+    ],
+  },
+  {
+    id: 'jpg-to-webp',
+    name: 'JPG to WEBP',
+    category: 'image',
+    runnerKind: 'image',
+    subGroup: 'Convert',
+    shortDesc: 'Convert JPG and PNG images to next-gen WEBP for faster websites.',
+    accepts: '.jpg,.jpeg,.png',
+    multiple: true,
+    outputFormat: 'WEBP / ZIP',
+    keywords: ['jpg to webp', 'png to webp', 'web performance', 'next-gen image'],
+    steps: [
+      'Open "JPG to WEBP" and upload your images.',
+      'Tune the WEBP quality slider.',
+      'Click "Process Images" to generate compact WEBP files.',
+      'Compare file size savings.',
+      'Download your WEBP assets or ZIP archive.',
+    ],
+  },
+  {
+    id: 'gif-convert',
+    name: 'GIF Converter',
+    category: 'image',
+    runnerKind: 'image',
+    subGroup: 'Convert',
+    shortDesc: 'Extract crisp PNG or JPG frames from GIF images in your browser.',
+    accepts: '.gif',
+    multiple: true,
+    outputFormat: 'PNG / JPG / ZIP',
+    keywords: ['gif converter', 'gif to png', 'gif to jpg', 'extract frame'],
+    steps: [
+      'Open "GIF Converter" and upload your GIF file(s).',
+      'Pick output format (PNG or JPG).',
+      'Click "Process Images" to render crisp still frames.',
+      'Review the output preview.',
+      'Download your converted image(s).',
+    ],
+  },
+  {
+    id: 'svg-to-png',
+    name: 'SVG to PNG',
+    category: 'image',
+    runnerKind: 'image',
+    subGroup: 'Convert',
+    shortDesc: 'Rasterize vector SVG graphics into high-resolution transparent PNG or JPG.',
+    accepts: '.svg',
+    multiple: true,
+    outputFormat: 'PNG / JPG / ZIP',
+    keywords: ['svg to png', 'svg converter', 'vector to raster', 'high dpi'],
+    steps: [
+      'Open "SVG to PNG" and upload your .svg artwork.',
+      'Select output scale (1x, 2x, 3x, or 4x) and format.',
+      'Preview crisp vector rendering.',
+      'Click "Process Images" to rasterize locally.',
+      'Download sharp high-DPI PNG files.',
+    ],
+  },
+
+  // Image Tools — Smart / AI Image
+  {
+    id: 'remove-background',
+    name: 'Remove Background',
+    category: 'image',
+    runnerKind: 'image',
+    subGroup: 'Smart Image',
+    shortDesc: 'Remove solid or light studio backgrounds locally using smart color-flood cutouts.',
+    accepts: '.jpg,.jpeg,.png,.webp',
+    outputFormat: 'PNG (Transparent)',
+    keywords: ['remove background', 'cutout', 'transparent png', 'bg remover', 'isolate'],
+    steps: [
+      'Open "Remove Background" and upload a photo with a clean backdrop.',
+      'Adjust color tolerance and edge feathering (or click a background color on the image).',
+      'Preview the transparent checkerboard cutout live.',
+      'Click "Process Images" to generate a transparent PNG.',
+      'Download your cutout immediately.',
+    ],
+  },
+  {
+    id: 'image-upscaler',
+    name: 'Image Upscaler',
+    category: 'image',
+    runnerKind: 'image',
+    subGroup: 'Smart Image',
+    shortDesc: 'Enlarge images 2x or 4x with multi-pass smoothing and unsharp clarity enhancement.',
+    accepts: '.jpg,.jpeg,.png,.webp',
+    outputFormat: 'PNG / JPG',
+    keywords: ['upscale', 'enlarge', 'super resolution', '2x', '4x', 'sharpen'],
+    steps: [
+      'Open "Image Upscaler" and drop a low-resolution image.',
+      'Select 2x or 4x upscale factor and sharpening strength.',
+      'Check the output pixel dimensions.',
+      'Click "Process Images" to render the enhanced image.',
+      'Download your upscaled high-res asset.',
+    ],
+  },
+  {
+    id: 'image-enhancer',
+    name: 'Image Enhancer',
+    category: 'image',
+    runnerKind: 'image',
+    subGroup: 'Smart Image',
+    shortDesc: 'Auto-balance contrast, dynamic range, vibrancy, and crispness in one click.',
+    accepts: '.jpg,.jpeg,.png,.webp',
+    multiple: true,
+    outputFormat: 'PNG / JPG / ZIP',
+    keywords: ['enhance image', 'auto enhance', 'fix photo', 'restore', 'clarity', 'vibrance'],
+    steps: [
+      'Open "Image Enhancer" and upload dull or dim photos.',
+      'Tune enhancement intensity (auto-levels + clarity + vibrance).',
+      'Preview the before/after improvement live.',
+      'Click "Process Images" to enhance your batch.',
+      'Download enhanced images or the ZIP bundle.',
+    ],
+  },
+
+  // AI Productivity Tools
+  {
+    id: 'ai-pdf-chat',
+    name: 'AI PDF Chat',
+    category: 'ai',
+    runnerKind: 'ai',
+    processingMode: 'server-ai',
+    shortDesc: 'Upload a PDF or document and ask KiKi AI questions, explanations, and citations.',
+    accepts: '.pdf,.docx,.txt,.md,.csv,.pptx,.xlsx',
+    outputFormat: 'AI Chat / TXT',
+    keywords: ['ai pdf chat', 'chat with pdf', 'ask pdf', 'questions', 'kiki ai'],
+    steps: [
+      'Open "AI PDF Chat" and upload your PDF or document.',
+      'Text is extracted locally in your browser; only excerpts you ask about are sent to KiKi AI.',
+      'Type any question or pick a quick prompt.',
+      'Review KiKi AI’s answer and suggested follow-ups.',
+      'Copy or download the conversation notes.',
+    ],
+  },
+  {
+    id: 'ai-summarizer',
+    name: 'AI Document Summarizer',
+    category: 'ai',
+    runnerKind: 'ai',
+    processingMode: 'server-ai',
+    shortDesc: 'Generate Short, Detailed, Key Points, or Conclusions summaries with KiKi AI.',
+    accepts: '.pdf,.docx,.txt,.md,.csv,.pptx,.xlsx',
+    outputFormat: 'TXT / MD',
+    keywords: ['summarizer', 'summary', 'tldr', 'key points', 'conclusions', 'notes'],
+    steps: [
+      'Open "AI Document Summarizer" and upload a file or paste text.',
+      'Pick a summary mode: Short, Detailed, Key Points, or Conclusions.',
+      'Click "Run KiKi AI" to generate your summary.',
+      'Review or refine the generated takeaways.',
+      'Copy or download as Markdown / plain text.',
+    ],
+  },
+  {
+    id: 'ai-translator',
+    name: 'AI Document Translator',
+    category: 'ai',
+    runnerKind: 'ai',
+    processingMode: 'server-ai',
+    shortDesc: 'Translate PDFs, essays, and business documents accurately across 12+ languages.',
+    accepts: '.pdf,.docx,.txt,.md,.csv',
+    outputFormat: 'TXT / MD',
+    keywords: ['translate', 'translator', 'spanish', 'french', 'japanese', 'german', 'chinese'],
+    steps: [
+      'Open "AI Document Translator" and upload or paste your text.',
+      'Select your target language from the dropdown.',
+      'Click "Run KiKi AI" to produce a natural translation.',
+      'Review formatting and phrasing.',
+      'Copy or download the translated file.',
+    ],
+  },
+  {
+    id: 'ai-writer',
+    name: 'AI Writing Assistant',
+    category: 'ai',
+    runnerKind: 'ai',
+    processingMode: 'server-ai',
+    shortDesc: 'Draft proposals, emails, outlines, or rewrite rough notes into polished prose.',
+    accepts: '.txt,.md,.docx,.pdf',
+    outputFormat: 'TXT / MD',
+    keywords: ['ai writer', 'writing assistant', 'draft', 'rewrite', 'email', 'essay'],
+    steps: [
+      'Open "AI Writing Assistant" and choose Draft, Rewrite, or Improve.',
+      'Enter your prompt, outline, or rough draft.',
+      'Click "Run KiKi AI" to create polished text.',
+      'Review and tweak if needed.',
+      'Copy directly or download as a file.',
+    ],
+  },
+  {
+    id: 'ai-grammar',
+    name: 'AI Grammar Checker',
+    category: 'ai',
+    runnerKind: 'ai',
+    processingMode: 'server-ai',
+    shortDesc: 'Fix spelling, grammar, punctuation, and awkward phrasing while keeping your voice.',
+    accepts: '.txt,.md,.docx,.pdf',
+    outputFormat: 'TXT / MD',
+    keywords: ['grammar checker', 'proofread', 'spell check', 'fix english', 'polish'],
+    steps: [
+      'Open "AI Grammar Checker" and paste text or load a document.',
+      'Review your excerpt before checking.',
+      'Click "Run KiKi AI" to fix errors cleanly.',
+      'Compare corrected copy with your original.',
+      'Copy or download the proofread text.',
+    ],
+  },
+  {
+    id: 'ai-qa',
+    name: 'AI Document Q&A',
+    category: 'ai',
+    runnerKind: 'ai',
+    processingMode: 'server-ai',
+    shortDesc: 'Ask focused questions and get grounded answers from contracts, papers, or reports.',
+    accepts: '.pdf,.docx,.txt,.md,.csv,.pptx,.xlsx',
+    outputFormat: 'TXT / MD',
+    keywords: ['q&a', 'question answering', 'extract facts', 'analyze pdf', 'contract'],
+    steps: [
+      'Open "AI Document Q&A" and upload your file or paste content.',
+      'Type a specific question about clauses, numbers, or facts.',
+      'Click "Run KiKi AI" to extract the grounded answer.',
+      'Ask follow-up questions to dig deeper.',
+      'Copy or save your Q&A notes.',
+    ],
+  },
 ];
+
+const RECENT_TOOLS_KEY = 'kiki_recent_tools';
+
+export function getRecentToolIds(limit = 6): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(RECENT_TOOLS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((id): id is string => typeof id === 'string' && Boolean(findToolById(id)))
+      .slice(0, limit);
+  } catch {
+    return [];
+  }
+}
+
+export function recordRecentToolId(toolId: string): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const current = getRecentToolIds(12).filter((id) => id !== toolId);
+    const next = [toolId, ...current].slice(0, 8);
+    window.localStorage.setItem(RECENT_TOOLS_KEY, JSON.stringify(next));
+    return next;
+  } catch {
+    return [];
+  }
+}
+
+export function detectBestToolForFile(fileName: string): DocumentTool | undefined {
+  const lower = (fileName || '').toLowerCase();
+  if (lower.endsWith('.pdf')) return findToolById('edit-pdf');
+  if (lower.endsWith('.docx')) return findToolById('word-editor');
+  if (lower.endsWith('.xlsx') || lower.endsWith('.xls') || lower.endsWith('.csv')) return findToolById('excel-editor');
+  if (lower.endsWith('.pptx')) return findToolById('powerpoint-editor');
+  if (lower.endsWith('.png')) return findToolById('compress-image');
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return findToolById('compress-image');
+  if (lower.endsWith('.webp')) return findToolById('webp-to-jpg');
+  if (lower.endsWith('.gif')) return findToolById('gif-convert');
+  if (lower.endsWith('.svg')) return findToolById('svg-to-png');
+  if (lower.endsWith('.html') || lower.endsWith('.htm')) return findToolById('html-to-pdf');
+  return findToolById('ai-summarizer');
+}
 
 export function findToolById(id: string): DocumentTool | undefined {
   return DOCUMENT_TOOLS.find((t) => t.id === id);
@@ -558,7 +1123,15 @@ export function searchTools(query: string, limit = 8): DocumentTool[] {
     // Natural language intent boosts
     if ((q.includes('combine') || q.includes('join')) && tool.id === 'merge-pdf') score += 40;
     if ((q.includes('scanned') || q.includes('extract text')) && tool.id === 'ocr-pdf') score += 35;
-    if ((q.includes('smaller') || q.includes('shrink') || q.includes('reduce')) && tool.id === 'compress-pdf') score += 35;
+    if ((q.includes('smaller') || q.includes('shrink') || q.includes('reduce')) && q.includes('pdf') && tool.id === 'compress-pdf') score += 35;
+    if ((q.includes('smaller') || q.includes('shrink') || q.includes('reduce')) && (q.includes('image') || q.includes('photo')) && tool.id === 'compress-image') score += 35;
+    if (q.includes('background') && tool.id === 'remove-background') score += 45;
+    if (q.includes('upscale') && tool.id === 'image-upscaler') score += 45;
+    if (q.includes('blur') && tool.id === 'blur-face') score += 45;
+    if (q.includes('meme') && tool.id === 'meme-generator') score += 45;
+    if (q.includes('summar') && tool.id === 'ai-summarizer') score += 40;
+    if (q.includes('translat') && tool.id === 'ai-translator') score += 40;
+    if (q.includes('grammar') && tool.id === 'ai-grammar') score += 40;
     if (q.includes('word') && q.includes('edit') && tool.id === 'word-editor') score += 40;
     if ((q.includes('spreadsheet') || q.includes('csv')) && tool.id === 'excel-editor') score += 35;
     if ((q.includes('slide') || q.includes('presentation')) && tool.id === 'powerpoint-editor') score += 35;

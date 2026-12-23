@@ -1,12 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
   Clock,
+  Download,
   FileSpreadsheet,
   FileText,
   FolderOpen,
   LogOut,
   Presentation,
+  Search,
   Settings,
   Star,
   Trash2,
@@ -18,7 +20,7 @@ import {
   SavedDocRecord,
   UserProfileRecord,
 } from '../services/firestoreService';
-import { formatBytes } from '../services/officeProcessor';
+import { formatBytes, triggerBlobDownload } from '../services/officeProcessor';
 
 interface AccountModalProps {
   isOpen: boolean;
@@ -65,6 +67,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   const [docActionError, setDocActionError] = useState('');
   const [authError, setAuthError] = useState('');
   const [signingIn, setSigningIn] = useState(false);
+  const [docSearch, setDocSearch] = useState('');
+  const [docSort, setDocSort] = useState<'newest' | 'name' | 'size'>('newest');
 
   useEffect(() => {
     setDisplayName(profile?.displayName || user?.displayName || '');
@@ -72,10 +76,44 @@ export const AccountModal: React.FC<AccountModalProps> = ({
     setAiTone(profile?.aiTone || 'friendly');
   }, [profile, user, isOpen]);
 
-  if (!isOpen) return null;
+  const totalStorageBytes = useMemo(
+    () => documents.reduce((sum, d) => sum + (Number(d.fileSizeBytes) || 0), 0),
+    [documents],
+  );
 
-  const visibleDocs =
-    tab === 'favorites' ? documents.filter((d) => d.isFavorite) : documents;
+  const visibleDocs = useMemo(() => {
+    const base = tab === 'favorites' ? documents.filter((d) => d.isFavorite) : documents;
+    const q = docSearch.trim().toLowerCase();
+    const filtered = q
+      ? base.filter((d) => d.title.toLowerCase().includes(q) || d.docType.toLowerCase().includes(q))
+      : base;
+    return [...filtered].sort((a, b) => {
+      if (docSort === 'name') return a.title.localeCompare(b.title);
+      if (docSort === 'size') return (b.fileSizeBytes || 0) - (a.fileSizeBytes || 0);
+      return (b.updatedAtMs || 0) - (a.updatedAtMs || 0);
+    });
+  }, [documents, tab, docSearch, docSort]);
+
+  const handleDownloadSavedDoc = (doc: SavedDocRecord) => {
+    const safeTitle = (doc.title || 'KiKi_Document').replace(/[^a-zA-Z0-9_-]+/g, '_');
+    if (doc.docType === 'word') {
+      const html = `<!doctype html><html><head><meta charset="utf-8"><title>${doc.title}</title></head><body>${doc.wordHtml || ''}</body></html>`;
+      triggerBlobDownload(new Blob([html], { type: 'text/html;charset=utf-8' }), `${safeTitle}.html`);
+      return;
+    }
+    if (doc.docType === 'excel') {
+      const rows = Array.isArray(doc.sheetRows) ? doc.sheetRows : [];
+      const csv = rows.map((row) => Object.values(row).map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+      triggerBlobDownload(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `${safeTitle}.csv`);
+      return;
+    }
+    triggerBlobDownload(
+      new Blob([JSON.stringify(doc.slides || [], null, 2)], { type: 'application/json;charset=utf-8' }),
+      `${safeTitle}.slides.json`,
+    );
+  };
+
+  if (!isOpen) return null;
 
   const renderDocIcon = (docType: SavedDocRecord['docType']) => {
     if (docType === 'excel') return <FileSpreadsheet className="w-5 h-5 text-emerald-300" />;
@@ -271,43 +309,74 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             <div className="flex-1 overflow-y-auto p-6">
               {(tab === 'recent' || tab === 'favorites') && (
                 <div>
-                  <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-                    <h3 className="font-display text-lg font-bold">
-                      {tab === 'favorites' ? 'Favorited Documents' : 'Recent & Saved Documents'}
-                    </h3>
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onClose();
-                          onCreateNewDoc('word');
-                        }}
-                        className="px-4 py-2 rounded-full bg-[#8750ED] hover:bg-[#A06AFF] text-xs font-semibold cursor-pointer"
-                      >
-                        + New Word
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onClose();
-                          onCreateNewDoc('excel');
-                        }}
-                        className="px-4 py-2 rounded-full bg-[#8750ED] hover:bg-[#A06AFF] text-xs font-semibold cursor-pointer"
-                      >
-                        + New Excel
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onClose();
-                          onCreateNewDoc('powerpoint');
-                        }}
-                        className="px-4 py-2 rounded-full bg-[#8750ED] hover:bg-[#A06AFF] text-xs font-semibold cursor-pointer"
-                      >
-                        + New Slides
-                      </button>
+                    <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                      <div>
+                        <h3 className="font-display text-lg font-bold">
+                          {tab === 'favorites' ? 'Favorited Documents' : 'Recent & Saved Documents'}
+                        </h3>
+                        <p className="text-xs text-[#DCC9FF] tabular-nums">
+                          {documents.length} saved file{documents.length === 1 ? '' : 's'} · {formatBytes(totalStorageBytes)} used
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onCreateNewDoc('word');
+                          }}
+                          className="px-4 py-2 rounded-full bg-[#8750ED] hover:bg-[#A06AFF] text-xs font-semibold cursor-pointer"
+                        >
+                          + New Word
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onCreateNewDoc('excel');
+                          }}
+                          className="px-4 py-2 rounded-full bg-[#8750ED] hover:bg-[#A06AFF] text-xs font-semibold cursor-pointer"
+                        >
+                          + New Excel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onCreateNewDoc('powerpoint');
+                          }}
+                          className="px-4 py-2 rounded-full bg-[#8750ED] hover:bg-[#A06AFF] text-xs font-semibold cursor-pointer"
+                        >
+                          + New Slides
+                        </button>
+                      </div>
                     </div>
-                  </div>
+
+                    {/* Search & Sort Controls */}
+                    {documents.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-3 mb-5">
+                        <div className="relative flex-1 min-w-[200px]">
+                          <Search className="w-4 h-4 text-[#DCC9FF] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            type="text"
+                            value={docSearch}
+                            onChange={(e) => setDocSearch(e.target.value)}
+                            placeholder="Search saved files by name or type…"
+                            className="w-full rounded-full bg-[#49366F] border border-[#A06AFF]/30 pl-10 pr-4 py-2 text-xs text-white placeholder-[#DCC9FF]/80 focus:outline-none focus:border-white"
+                          />
+                        </div>
+                        <select
+                          aria-label="Sort saved documents"
+                          value={docSort}
+                          onChange={(e) => setDocSort(e.target.value as 'newest' | 'name' | 'size')}
+                          className="rounded-full bg-[#49366F] border border-[#A06AFF]/30 px-4 py-2 text-xs text-white"
+                        >
+                          <option value="newest">Sort: Newest</option>
+                          <option value="name">Sort: Name (A–Z)</option>
+                          <option value="size">Sort: Largest</option>
+                        </select>
+                      </div>
+                    )}
 
                   {(docActionError || externalAuthError) && (
                     <div className="mb-4 px-4 py-2.5 rounded-2xl bg-rose-500/20 border border-rose-300/40 text-xs text-rose-100">
@@ -351,7 +420,16 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-1.5 shrink-0">
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadSavedDoc(doc)}
+                              aria-label={`Download ${doc.title}`}
+                              title="Download file"
+                              className="p-2 rounded-full hover:bg-[#34205F] text-[#DCC9FF] hover:text-white cursor-pointer"
+                            >
+                              <Download className="w-4 h-4" />
+                            </button>
                             <button
                               type="button"
                               onClick={async () => {

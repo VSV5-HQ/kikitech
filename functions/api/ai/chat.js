@@ -7,15 +7,18 @@ import {
   parseGeminiJsonResponse,
   readJsonBody,
   rejectDisallowedOrigin,
+  resolveGeminiApiKey,
+  resolveRuntimeEnv,
   validateAiChatPayload,
 } from '../_shared.js';
 
 export function onRequestOptions(context) {
-  return handleCorsOptions(context.request, context.env, 'POST, OPTIONS');
+  return handleCorsOptions(context.request, resolveRuntimeEnv(context), 'POST, OPTIONS');
 }
 
 export async function onRequestPost(context) {
-  const { request, env } = context;
+  const { request } = context;
+  const env = resolveRuntimeEnv(context);
   const corsErr = rejectDisallowedOrigin(request, env);
   if (corsErr) return corsErr;
 
@@ -28,6 +31,24 @@ export async function onRequestPost(context) {
     const check = validateAiChatPayload(bodyResult.data);
     if (!check.ok) {
       return jsonResponse({ error: check.error }, 400, request, env);
+    }
+
+    const geminiApiKey = await resolveGeminiApiKey(context);
+    if (!geminiApiKey) {
+      console.warn('[CF /api/ai/chat MISSING_KEY]', {
+        hasEnv: Boolean(context?.env),
+        hasKeyBinding: Boolean(context?.env?.GEMINI_API_KEY),
+      });
+      return jsonResponse(
+        {
+          code: 'GEMINI_API_KEY_MISSING',
+          error:
+            'GEMINI_API_KEY is not configured in Cloudflare Pages environment variables. Add GEMINI_API_KEY under Cloudflare Pages → Settings → Environment variables (Production and Preview) and redeploy.',
+        },
+        503,
+        request,
+        env,
+      );
     }
 
     const { messages, documentContext, activeTool, aiTone } = check.data;
@@ -46,7 +67,8 @@ export async function onRequestPost(context) {
       .join('\n\n');
 
     const geminiRes = await callGeminiApi({
-      env,
+      context,
+      env: { ...env, GEMINI_API_KEY: geminiApiKey },
       contents: contextBlock,
       systemInstruction: KIKI_SYSTEM_INSTRUCTION,
       responseMimeType: 'application/json',
@@ -83,13 +105,21 @@ export async function onRequestPost(context) {
 
     if (!geminiRes.ok) {
       console.error('[CF /api/ai/chat ERROR]', { status: geminiRes.status, error: geminiRes.error });
-      return jsonResponse({ error: geminiRes.error }, geminiRes.status, request, env);
+      return jsonResponse(
+        {
+          error: geminiRes.error,
+          ...(geminiRes.code ? { code: geminiRes.code } : {}),
+        },
+        geminiRes.status,
+        request,
+        env,
+      );
     }
 
     const parsed = parseGeminiJsonResponse(geminiRes.text);
     return jsonResponse(parsed, 200, request, env);
   } catch (err) {
-    console.error('[CF /api/ai/chat UNEXPECTED_ERROR]', err);
+    console.error('[CF /api/ai/chat UNEXPECTED_ERROR]', err instanceof Error ? err.message : String(err));
     return jsonResponse(
       { error: 'An unexpected error occurred while processing the KiKi AI chat request.' },
       500,

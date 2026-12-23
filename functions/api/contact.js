@@ -6,6 +6,7 @@ import {
   postToContactWebhook,
   readJsonBody,
   rejectDisallowedOrigin,
+  resolveRuntimeEnv,
   validateContactPayload,
 } from './_shared.js';
 
@@ -19,11 +20,12 @@ function randomHex(byteLen) {
 }
 
 export function onRequestOptions(context) {
-  return handleCorsOptions(context.request, context.env, 'POST, OPTIONS');
+  return handleCorsOptions(context.request, resolveRuntimeEnv(context), 'POST, OPTIONS');
 }
 
 export async function onRequestPost(context) {
-  const { request, env } = context;
+  const { request } = context;
+  const env = resolveRuntimeEnv(context);
   const corsErr = rejectDisallowedOrigin(request, env);
   if (corsErr) return corsErr;
 
@@ -104,5 +106,5 @@ export async function onRequestPost(context) {
 }
 
 export function onRequest(context) {
-  return methodNotAllowed(['POST', 'OPTIONS'], context.request, context.env);
+  return methodNotAllowed(['POST', 'OPTIONS'], context.request, resolveRuntimeEnv(context));
 }

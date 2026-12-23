@@ -14,10 +14,10 @@ import {
   importSpreadsheetFile,
 } from './officeProcessor.ts';
 
-test('all 45 tools in toolCatalog stay synchronized with Express and Cloudflare VALID_TOOL_IDS', () => {
-  assert.equal(DOCUMENT_TOOLS.length, 45);
-  assert.equal(EXPRESS_TOOL_IDS.length, 45);
-  assert.equal(CF_TOOL_IDS.length, 45);
+test('all 71 tools in toolCatalog stay synchronized with Express and Cloudflare VALID_TOOL_IDS', () => {
+  assert.equal(DOCUMENT_TOOLS.length, 71);
+  assert.equal(EXPRESS_TOOL_IDS.length, 71);
+  assert.equal(CF_TOOL_IDS.length, 71);
 
   const catalogIds = DOCUMENT_TOOLS.map((t) => t.id).sort();
   assert.deepEqual([...EXPRESS_TOOL_IDS].sort(), catalogIds);
